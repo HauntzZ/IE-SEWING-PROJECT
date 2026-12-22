@@ -5,7 +5,7 @@ import { theme } from "../src/theme";
 export default function RootLayout() {
   return (
     <>
-      <StatusBar style="dark" backgroundColor={theme.colors.canvas} />
+      <StatusBar style="dark" />
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.colors.canvas } }}>
         <Stack.Screen name="index" />
         <Stack.Screen name="(tabs)" />
