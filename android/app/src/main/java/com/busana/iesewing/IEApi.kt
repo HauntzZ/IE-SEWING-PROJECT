@@ -14,7 +14,7 @@ import org.json.JSONObject
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
-data class ApiResult(val ok: Boolean, val body: JSONObject, val message: String = "")
+data class ApiResult(val ok: Boolean, val body: JSONObject, val message: String = "", val statusCode: Int = 0)
 
 object IEApi {
     private const val BASE_URL = "https://ie-d2.vercel.app"
@@ -26,6 +26,16 @@ object IEApi {
     suspend fun login(username: String, password: String): ApiResult = withContext(Dispatchers.IO) {
         val body = JSONObject().put("username", username).put("password", password)
         val request = Request.Builder().url(BASE_URL + "/api/mobile/login")
+            .header("Accept", "application/json")
+            .post(body.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
+            .build()
+        execute(request)
+    }
+
+
+    suspend fun refresh(refreshToken: String): ApiResult = withContext(Dispatchers.IO) {
+        val body = JSONObject().put("refresh_token", refreshToken)
+        val request = Request.Builder().url(BASE_URL + "/api/mobile/refresh")
             .header("Accept", "application/json")
             .post(body.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
             .build()
@@ -63,7 +73,7 @@ object IEApi {
                 val raw = response.body?.string().orEmpty()
                 val json = try { JSONObject(raw) } catch (_: Exception) { JSONObject() }
                 ApiResult(response.isSuccessful && json.optBoolean("ok", true), json,
-                    json.optString("error", if (response.isSuccessful) "" else "Request gagal (${response.code})"))
+                    json.optString("error", if (response.isSuccessful) "" else "Request gagal (${response.code})"), response.code)
             }
         } catch (_: IOException) {
             ApiResult(false, JSONObject(), "Tidak dapat terhubung. Periksa koneksi internet.")
