@@ -26,3 +26,6 @@ The preview profile is configured for an installable APK. Never put a Supabase s
 
 ## Integration status
 The branch includes native login, dashboard, daily-output input, live monitoring, Skill Matrix directory, Weekly Performance, Weekly Shipment read view, and role-aware Admin Live Pulse view. The authenticated Flask mobile API validates the current Supabase JWT and profile role; daily-output and admin writes are guarded and verified after save. The remaining work is completing native edit flows for Admin Live Pulse, Skill Matrix administration, Weekly Shipment, Excel workbook import, and end-to-end Android testing. The mobile branch is isolated from production until reviewed and deployed.
+
+## Current validation
+The Python mobile API module is checked with `py_compile`; the Android app uses a CI workflow for Expo dependency compatibility and TypeScript checks. Production deployment and APK signing are intentionally separate from this isolated feature branch.
