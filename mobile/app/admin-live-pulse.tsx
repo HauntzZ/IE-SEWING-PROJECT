@@ -4,6 +4,7 @@ import { Activity, ShieldAlert } from "lucide-react-native";
 import { Card, Heading, Page, Pill } from "../src/components/ui";
 import { theme } from "../src/theme";
 import { supabase } from "../src/lib/supabase";
+import { API_BASE_URL } from "../src/lib/config";
 
 export default function AdminLivePulseScreen() {
   const [data, setData] = useState<any>(null);
@@ -12,7 +13,7 @@ export default function AdminLivePulseScreen() {
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
       if (!data.session?.access_token) throw new Error("Please sign in again.");
-      return fetch("https://ie-d2.vercel.app/api/mobile/live-pulse", { headers: { Authorization: "Bearer " + data.session.access_token } });
+      return fetch(API_BASE_URL + "/api/mobile/live-pulse", { headers: { Authorization: "Bearer " + data.session.access_token } });
     }).then(async r => {
       if (!r.ok) throw new Error("Live Pulse data unavailable.");
       setData(await r.json());
