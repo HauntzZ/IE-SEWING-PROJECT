@@ -6,7 +6,8 @@ import { theme } from "../../src/theme";
 
 type Schedule = { line_code: string; daily_plan?: number; work_plan?: number; buyer?: string; style?: string; shift?: string };
 type Live = { schedules?: Schedule[]; updated_at_label?: string };
-const API = "https://ie-d2.vercel.app";
+import { API_BASE_URL } from "../../src/lib/config";
+const API = API_BASE_URL;
 
 export default function MonitorScreen() {
   const [data, setData] = useState<Live | null>(null);
@@ -16,7 +17,7 @@ export default function MonitorScreen() {
   const load = useCallback(async () => {
     try {
       setError("");
-      const res = await fetch(API + "/api/live-pulse");
+      const res = await fetch(API_BASE_URL + "/api/live-pulse");
       if (!res.ok) throw new Error("Live production feed is temporarily unavailable.");
       setData(await res.json());
     } catch (e) { setError(e instanceof Error ? e.message : "Connection error."); }
