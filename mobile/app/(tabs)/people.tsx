@@ -3,24 +3,31 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, 
 import { Search, Users } from "lucide-react-native";
 import { Card, Heading, Page, Pill } from "../../src/components/ui";
 import { theme } from "../../src/theme";
+import { supabase } from "../../src/lib/supabase";
 
 type Operator = { id: number | string; name: string; process?: string; smv?: number; line_code?: string; grade?: string };
 const API = "https://ie-d2.vercel.app";
-const lines = ["ALL","1","2","3A","3B","4A","4B","5","8A","8B","9A","9B","11A","11B","12A","12B","13A","13B"];
+
 
 export default function PeopleScreen() {
   const [operators, setOperators] = useState<Operator[]>([]);
   const [query, setQuery] = useState("");
   const [line, setLine] = useState("ALL");
+  const [lineOptions, setLineOptions] = useState<string[]>(["ALL"]);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState("");
   const load = useCallback(async () => {
     try {
       setError("");
-      const res = await fetch(API + "/api/skill-matrix-data");
+      const { data: auth } = await supabase.auth.getSession();
+      if (!auth.session?.access_token) throw new Error("Please sign in again.");
+      const res = await fetch(API + "/api/mobile/skill-matrix", { headers: { Authorization: "Bearer " + auth.session.access_token } });
       if (!res.ok) throw new Error("Skill Matrix data could not be loaded.");
       const json = await res.json();
+      if (!json.ok) throw new Error(json.error || "Skill Matrix data could not be loaded.");
       setOperators(json.operators || []);
+      const activeLines = (json.lines || []).filter((x: { is_active?: boolean }) => x.is_active).map((x: { line_code: string }) => x.line_code);
+      setLineOptions(["ALL", ...activeLines]);
     } catch (e) { setError(e instanceof Error ? e.message : "Connection error."); }
     finally { setBusy(false); }
   }, []);
@@ -31,7 +38,7 @@ export default function PeopleScreen() {
     <Heading eyebrow="PEOPLE & CAPABILITY" title="Skill Matrix" subtitle={operators.length + " operators in directory"} right={<View style={styles.icon}><Users color={theme.colors.blue} size={19} /></View>} />
     <View style={styles.search}><Search color={theme.colors.muted} size={18} /><TextInput value={query} onChangeText={setQuery} placeholder="Search operator name..." placeholderTextColor="#9AA6B7" style={styles.searchInput} /></View>
     <Text style={styles.filterLabel}>FILTER BY LINE</Text>
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.filters}>{lines.map(x => <Pressable key={x} onPress={() => setLine(x)} style={[styles.filter, line === x && styles.filterActive]}><Text style={[styles.filterText, line === x && styles.filterTextActive]}>{x === "ALL" ? "All lines" : "Line " + x}</Text></Pressable>)}</ScrollView>
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.filters}>{lineOptions.map(x => <Pressable key={x} onPress={() => setLine(x)} style={[styles.filter, line === x && styles.filterActive]}><Text style={[styles.filterText, line === x && styles.filterTextActive]}>{x === "ALL" ? "All lines" : "Line " + x}</Text></Pressable>)}</ScrollView>
     {busy ? <ActivityIndicator color={theme.colors.blue} style={{ margin: 30 }} /> : error ? <Card><Text style={styles.error}>{error}</Text></Card> : <ScrollView showsVerticalScrollIndicator={false}>
       <Text style={styles.count}>{filtered.length} operators found</Text>
       {filtered.map(o => <Card key={String(o.id)} style={styles.operator}><View style={styles.avatar}><Text style={styles.avatarText}>{o.name.slice(0,1).toUpperCase()}</Text></View><View style={{ flex: 1 }}><Text style={styles.name}>{o.name}</Text><Text style={styles.meta}>{o.process || "Process not specified"} · Line {o.line_code || "—"}</Text><Text style={styles.smv}>SMV {Number(o.smv || 0).toFixed(2)}</Text></View><Pill label={"GRADE " + (o.grade || "—")} tone={o.grade === "A" ? "green" : o.grade === "B" ? "blue" : "amber"} /></Card>)}
