@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
 import { ArrowDownRight, ArrowUpRight, Bell, Factory, RefreshCw, TrendingUp } from "lucide-react-native";
 import { supabase } from "../../src/lib/supabase";
@@ -75,7 +75,7 @@ export default function DashboardScreen() {
 }
 
 function Quick({ label, detail, icon, onPress }: { label: string; detail: string; icon: string; onPress: () => void }) {
-  return <View style={styles.quickItem}><Text style={styles.quickIcon}>{icon}</Text><Text style={styles.quickLabel}>{label}</Text><Text style={styles.quickDetail}>{detail}</Text></View>;
+  return <Pressable onPress={onPress} style={({ pressed }) => [styles.quickItem, pressed && { opacity: 0.7, transform: [{ scale: 0.985 }] }]}><Text style={styles.quickIcon}>{icon}</Text><Text style={styles.quickLabel}>{label}</Text><Text style={styles.quickDetail}>{detail}</Text></Pressable>;
 }
 const styles = StyleSheet.create({
   topline: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 19 },
