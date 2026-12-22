@@ -6,7 +6,8 @@ import { theme } from "../../src/theme";
 import { supabase } from "../../src/lib/supabase";
 
 type Operator = { id: number | string; name: string; process?: string; smv?: number; line_code?: string; grade?: string };
-const API = "https://ie-d2.vercel.app";
+import { API_BASE_URL } from "../../src/lib/config";
+const API = API_BASE_URL;
 
 
 export default function PeopleScreen() {
@@ -32,7 +33,7 @@ export default function PeopleScreen() {
       if (!auth.session?.access_token) throw new Error("Please sign in again.");
       const { data: userData } = await supabase.auth.getUser();
       if (userData.user) { const { data: profile } = await supabase.from("profiles").select("role").eq("id", userData.user.id).maybeSingle(); setRole(profile?.role || "viewer"); }
-      const res = await fetch(API + "/api/mobile/skill-matrix", { headers: { Authorization: "Bearer " + auth.session.access_token } });
+      const res = await fetch(API_BASE_URL + "/api/mobile/skill-matrix", { headers: { Authorization: "Bearer " + auth.session.access_token } });
       if (!res.ok) throw new Error("Skill Matrix data could not be loaded.");
       const json = await res.json();
       if (!json.ok) throw new Error(json.error || "Skill Matrix data could not be loaded.");
@@ -52,7 +53,7 @@ export default function PeopleScreen() {
       setFormBusy(true);
       const { data: auth } = await supabase.auth.getSession();
       if (!auth.session?.access_token) throw new Error("Please sign in again.");
-      const response = await fetch(API + "/api/mobile/skill-matrix", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + auth.session.access_token }, body: JSON.stringify({ action: "add_operator", name: name.trim(), nik: nik.trim(), process: process.trim(), smv, line_code: selectedLine }) });
+      const response = await fetch(API_BASE_URL + "/api/mobile/skill-matrix", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + auth.session.access_token }, body: JSON.stringify({ action: "add_operator", name: name.trim(), nik: nik.trim(), process: process.trim(), smv, line_code: selectedLine }) });
       const result = await response.json();
       if (!response.ok || !result.ok) throw new Error(result.error || "Operator could not be saved.");
       setFormMessage("Operator saved successfully.");
