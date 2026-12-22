@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { CalendarDays, CheckCircle2, Clock3, FileSpreadsheet, Info, Save } from "lucide-react-native";
 import { Page, Heading, Card, Pill } from "../../src/components/ui";
@@ -7,6 +7,8 @@ import { supabase } from "../../src/lib/supabase";
 
 export default function InputScreen() {
   const [line, setLine] = useState("1");
+  const [lineOptions, setLineOptions] = useState<string[]>(["1","2","3A","3B","4A","4B","5","8A","8B","9A","9B","11A","11B","12A","12B","13A","13B"]);
+  useEffect(() => { supabase.auth.getSession().then(async ({ data }) => { if (!data.session?.access_token) return; try { const res = await fetch("https://ie-d2.vercel.app/api/mobile/skill-matrix", { headers: { Authorization: "Bearer " + data.session.access_token } }); const json = await res.json(); if (res.ok && json.ok) { const active = (json.lines || []).filter((x: { is_active?: boolean }) => x.is_active).map((x: { line_code: string }) => x.line_code); if (active.length) { setLineOptions(active); setLine(current => active.includes(current) ? current : active[0]); } } } catch { /* keep last known line list until next refresh */ } }); }, []);
   const [plan, setPlan] = useState("");
   const [actual, setActual] = useState("");
   const [busy, setBusy] = useState(false);
@@ -48,7 +50,7 @@ export default function InputScreen() {
         <Card style={styles.dateCard}><CalendarDays size={18} color={theme.colors.blue} /><View style={{ flex: 1 }}><Text style={styles.dateTitle}>Production date</Text><Text style={styles.dateText}>{new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })}</Text></View><Pill label="Today" /></Card>
         <Text style={styles.section}>SELECT PRODUCTION LINE</Text>
         <Card>
-          <View style={styles.lineWrap}>{["1","2","3A","3B","4A","4B","5","8A","8B","9A","9B","11A","11B","12A","12B","13A","13B"].map(x => <Pressable key={x} onPress={() => setLine(x)} style={[styles.lineChip, line === x && styles.lineChipActive]}><Text style={[styles.lineChipText, line === x && styles.lineChipTextActive]}>{x}</Text></Pressable>)}</View>
+          <View style={styles.lineWrap}>{lineOptions.map(x => <Pressable key={x} onPress={() => setLine(x)} style={[styles.lineChip, line === x && styles.lineChipActive]}><Text style={[styles.lineChipText, line === x && styles.lineChipTextActive]}>{x}</Text></Pressable>)}</View>
         </Card>
         <Text style={styles.section}>PRODUCTION PERFORMANCE</Text>
         <Card>
