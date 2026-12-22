@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { router } from "expo-router";
 import { ShieldCheck, Factory, Eye, EyeOff } from "lucide-react-native";
@@ -6,6 +6,7 @@ import { supabase, supabaseConfigured, usernameToLoginEmail } from "../src/lib/s
 import { theme } from "../src/theme";
 
 export default function LoginScreen() {
+  useEffect(() => { supabase.auth.getSession().then(({ data }) => { if (data.session) router.replace("/(tabs)"); }); }, []);
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
