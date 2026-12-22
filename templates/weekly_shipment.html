@@ -1,0 +1,282 @@
+{% extends "base.html" %}
+{% block title %}Weekly Shipment Dashboard - Dress II Sewing Performance{% endblock %}
+{% block body_class %}dash-page d2-ref-page ws-page{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/weekly_shipment.css') }}?v=20261221a">
+{% endblock %}
+
+{% block content %}
+<main class="ws-wrap">
+  <header class="ws-top">
+    <div class="ws-top-left">
+      <button type="button" class="ws-burger" data-d2-toggle aria-label="Buka atau sembunyikan menu" aria-expanded="false">☰</button>
+      <div>
+        <p class="ws-eyebrow">Production Flow Control</p>
+        <h1>Weekly Shipment Dashboard</h1>
+        <p>Dress II Sewing · Monitoring W1 – W5 &amp; WIP Balance</p>
+      </div>
+    </div>
+    <div class="ws-sp">
+      <span class="ws-pill">Week 1 – 5</span>
+      <span class="ws-pill" id="upd"></span>
+      <div class="ws-clock-pill" aria-label="Jam real-time WIB">
+        <span class="ws-clock-dot" aria-hidden="true"></span>
+        <span id="liveClock" class="ws-clock-digits">--:--:--</span>
+        <span class="ws-clock-zone">WIB</span>
+      </div>
+    </div>
+  </header>
+
+  <div class="ws-tabs" role="tablist">
+    <button type="button" class="ws-tab is-on" id="nD" role="tab" aria-selected="true">Dashboard</button>
+    {% if can_edit %}
+    <button type="button" class="ws-tab" id="nI" role="tab" aria-selected="false">Weekly Input</button>
+    {% endif %}
+  </div>
+
+  <div id="dash">
+    <div class="g k" id="kp"></div>
+    <div class="g r2">
+      <div class="card">
+        <div class="ph">Weekly Trend – Production Flow
+          <span class="lg">
+            <span><i style="background:#1677E8"></i>Sewing</span>
+            <span><i style="background:#12A6A6"></i>Transfer</span>
+            <span><i style="background:#8247D8"></i>Polybag</span>
+            <span><i style="background:#0B2D55"></i>Shipment</span>
+          </span>
+        </div>
+        <div id="tr" class="ws-card-pad"></div>
+      </div>
+      <div class="card">
+        <div class="ph">Balance Analysis</div>
+        <div class="gs" id="ga"></div>
+      </div>
+    </div>
+    <div class="g r3">
+      <div class="card"><div class="ph">Weekly Detail</div><div class="sc" id="tb"></div></div>
+      <div class="card"><div class="ph">Production Flow Balance</div><div class="fl" id="fl"></div><div class="cv" id="cv"></div></div>
+    </div>
+    <div class="g r4">
+      <div class="card"><div class="ph">Key Insights</div><ul class="ws-list" id="ins"></ul></div>
+      <div class="card"><div class="ph">WIP Trend – Transfer vs Polybag</div><div id="wp" class="ws-wip-pad"></div></div>
+      <div class="card ac"><div class="ph">Action Items</div><ul class="ws-list" id="act"></ul></div>
+    </div>
+  </div>
+
+  {% if can_edit %}
+  <div id="inp" class="hid">
+    <div class="card in">
+      <div class="ph">Weekly Input (PCS per week – isi Plan &amp; Actual, tidak boleh negatif)</div>
+      <div class="sc ws-input-pad">
+        <table id="it"></table>
+        <h4>Standar WIP maksimum (diset IE)</h4>
+        <table id="lm" class="ws-limit-table"></table>
+        <button type="button" class="bt" id="sv">Simpan &amp; Update</button>
+        <span id="ms" class="ws-msg"></span>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+</main>
+
+<script>
+(() => {
+  const canEdit = {{ 'true' if can_edit else 'false' }};
+  const startInput = {{ 'true' if start_input else 'false' }};
+  const clockEl = document.getElementById("liveClock");
+  const clockFmt = new Intl.DateTimeFormat("id-ID", {
+    timeZone: "Asia/Jakarta", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false
+  });
+  const tickClock = () => { if (clockEl) clockEl.textContent = clockFmt.format(new Date()).replaceAll(".", ":"); };
+  tickClock(); setInterval(tickClock, 1000);
+
+  // Sinkronkan tombol burger dengan sidebar shell (.d2-ref-shell)
+  const shell = document.querySelector(".d2-ref-shell");
+  document.querySelectorAll("[data-d2-toggle]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      if (!shell) return;
+      const isMobile = window.matchMedia("(max-width: 900px)").matches;
+      if (isMobile) {
+        const open = shell.classList.toggle("sidebar-open");
+        btn.setAttribute("aria-expanded", String(open));
+      } else {
+        const collapsed = shell.classList.toggle("sidebar-collapsed");
+        btn.setAttribute("aria-expanded", String(!collapsed));
+      }
+    });
+  });
+
+  const P = [
+    {k:"sew",n:"Sewing",c:"#1677E8",i:"🧵"},
+    {k:"tra",n:"Transfer",c:"#12A6A6",i:"⇄"},
+    {k:"pol",n:"Polybag",c:"#8247D8",i:"🛍"},
+    {k:"shp",n:"Shipment",c:"#0B2D55",i:"🚚"}
+  ];
+  let S = null;
+
+  const $ = (id) => document.getElementById(id);
+  const f = (n) => Math.round(n).toLocaleString("en-US");
+  const pc = (n) => (n * 100).toFixed(1) + "%";
+  const T = (k) => ({p:S.w.reduce((s,w)=>s+w[k][0],0), a:S.w.reduce((s,w)=>s+w[k][1],0)});
+  const cum = (k,j) => { let s = 0; return S.w.map((w) => s += w[k][j]); };
+  const bal = (a,b) => { const x = cum(a,1), y = cum(b,1); return x.map((v,i) => v - y[i]); };
+  const arc = (r,cx,cy,v,col,sw,half) => {
+    const d = half ? `M${cx-r} ${cy}A${r} ${r} 0 0 1 ${cx+r} ${cy}` : `M${cx} ${cy-r}A${r} ${r} 0 1 1 ${cx-.01} ${cy-r}`;
+    return `<path d="${d}" pathLength="100" fill="none" stroke="#e2e8f0" stroke-width="${sw}"/><path d="${d}" pathLength="100" fill="none" stroke="${col}" stroke-width="${sw}" stroke-linecap="round" stroke-dasharray="${Math.min(v,1)*100} 100"/>`;
+  };
+
+  function render() {
+    $("upd").textContent = "Update : " + S.upd;
+    const ord = [3,0,1,2], g = ["linear-gradient(100deg,#0B2D55,#1d63c9)","linear-gradient(100deg,#0e8f9c,#18c2b0)","linear-gradient(100deg,#5b32c4,#9a5ff0)","linear-gradient(100deg,#0f8a43,#2fcf6a)"];
+    $("kp").innerHTML = ord.map((o,n) => {
+      const p = P[o], t = T(p.k), a = t.p ? t.a / t.p : 0;
+      return `<div class="card"><div class="kh" style="background:${g[n]}"><span class="ws-kpi-ico">${p.i}</span><span>Total ${p.n}<br>(W1 – W5)</span></div><div class="kb"><svg class="ring" viewBox="0 0 88 88">${arc(33,44,44,a,"#16a34a",8)}<text x="44" y="49" text-anchor="middle" font-size="15" font-weight="800" fill="#15803d">${pc(a)}</text></svg><div class="n">${f(t.a)} <small>PCS</small></div><div class="pa">Plan : ${f(t.p)} · <b>${pc(a)}</b></div></div></div>`;
+    }).join("");
+
+    const W=640,H=250,L=54,R=16,Tp=22,Bt=28,Y=v=>Tp+(H-Tp-Bt)*(1-v/16000),X=i=>L+(W-L-R)*(i+.5)/5;
+    let s = `<svg viewBox="0 0 ${W} ${H}"><text transform="translate(13 ${H/2}) rotate(-90)" text-anchor="middle" font-size="11" fill="#475569">Quantity (PCS)</text>`;
+    for (let v=0;v<=16000;v+=2000) s += `<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="#e2e8f0"/><text x="${L-7}" y="${Y(v)+4}" text-anchor="end" font-size="10.5" fill="#475569">${f(v)}</text>`;
+    const shp = S.w.map(w=>w.shp[1]);
+    s += `<path d="M${X(0)} ${Y(0)}`+shp.map((v,i)=>`L${X(i)} ${Y(v)}`).join("")+`L${X(4)} ${Y(0)}Z" fill="#1677E8" opacity=".08"/>`;
+    const off = {sew:-10,tra:-9,pol:-9,shp:16};
+    P.forEach((p) => {
+      const d = S.w.map(w=>w[p.k][1]);
+      s += `<path d="${d.map((v,i)=>(i?"L":"M")+X(i)+" "+Y(v)).join("")}" fill="none" stroke="${p.c}" stroke-width="2.6"/>`+d.map((v,i)=>`<circle cx="${X(i)}" cy="${Y(v)}" r="4" fill="${p.c}" stroke="#fff" stroke-width="1.5"/><text x="${X(i)}" y="${Y(v)+off[p.k]}" text-anchor="middle" font-size="10.5" font-weight="700" fill="${p.k==="shp"?"#0B2D55":p.c}">${f(v)}</text>`).join("");
+    });
+    for (let i=0;i<5;i++) s += `<text x="${X(i)}" y="${H-8}" text-anchor="middle" font-size="11.5" font-weight="700" fill="#1e293b">Week ${i+1}</text>`;
+    $("tr").innerHTML = s + "</svg>";
+
+    const B = [bal("sew","tra"),bal("tra","pol"),bal("pol","shp")], cur = B.map(b=>b[4]);
+    $("ga").innerHTML = [0,1,2].map((i) => {
+      const p=P[i], t=T(p.k), a=t.p?t.a/t.p:0, st=a>=.95?["ok","On Track","✓"]:a>=.9?["wa","Watch","!"]:["bad","Behind","✕"];
+      const v=cur[i], L2=S.lim[i], ws=v<0?["bad","Reconcile"]:v>L2?["bad","RED"]:v>=L2*.8?["wa","YELLOW"]:["ok","GREEN"];
+      return `<div><h4>${p.n} Balance</h4><svg class="ws-gauge-svg" viewBox="0 0 156 96">${arc(56,78,82,a,p.c,15,1)}<text x="78" y="76" text-anchor="middle" font-size="20" font-weight="800" fill="#0f172a">${pc(a)}</text></svg><div class="meta-line">Actual ${f(t.a)} · Plan ${f(t.p)}</div><div class="st ${st[0]}">${st[2]} ${st[1]}</div><div class="wip">WIP ${f(v)} PCS (limit ${f(L2)}) · <b class="${ws[0]==="ok"?"p":ws[0]==="wa"?"w":"n"}">${ws[1]}</b></div></div>`;
+    }).join("");
+
+    let h = "<table><tr><th rowspan=2>Week</th>"+P.map(p=>`<th colspan=4>${p.n}</th>`).join("")+"</tr><tr>"+P.map(()=>["Plan","Actual","Var","Achv"].map(x=>`<th class="s">${x}</th>`).join("")).join("")+"</tr>";
+    const cell = (pl,a) => { const v=a-pl, r=pl?a/pl:0, c=r>=.98?"p":r>=.95?"w":"n"; return `<td>${f(pl)}</td><td>${f(a)}</td><td class="${v<0?"n":""}">${v?(v>0?"+":"")+f(v):0}</td><td class="${c}">${pc(r)}</td>`; };
+    S.w.forEach((w,j) => h += `<tr><td>W${j+1}</td>${P.map(p=>cell(w[p.k][0],w[p.k][1])).join("")}</tr>`);
+    h += `<tr class="t"><td>TOTAL</td>${P.map(p=>{const t=T(p.k);return cell(t.p,t.a);}).join("")}</tr></table>`;
+    $("tb").innerHTML = h;
+
+    let fl = "";
+    P.forEach((p,i) => { const t=T(p.k); fl+=`<div class="nd"><div class="ic" style="background:${p.c}">${p.i}</div><b>${p.n}</b><span>${f(t.a)} PCS<br>(${pc(t.p?t.a/t.p:0)})</span></div>`; if(i<3) fl+=`<div class="ar">→<small>WIP ${f(cur[i])}</small></div>`; });
+    $("fl").innerHTML = fl;
+    $("cv").innerHTML = P.map(p=>{const t=T(p.k);return `<div style="background:${p.c}">${pc(t.p?t.a/t.p:0)}</div>`;}).join("");
+
+    const tb = B[1], mx = Math.max(...tb,1)*1.25;
+    let w = `<svg viewBox="0 0 330 152">`;
+    tb.forEach((v,i) => { const x=20+i*62, hh=Math.max(v,0)/mx*96; w+=`<rect x="${x}" y="${120-hh}" width="46" height="${hh}" rx="5" fill="${i===4?"#0B2D55":"#1677E8"}"/><text x="${x+23}" y="${113-hh}" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">${f(v)}</text><text x="${x+23}" y="141" text-anchor="middle" font-size="11.5" font-weight="700" fill="#334155">W${i+1}</text>`; });
+    $("wp").innerHTML = w + `<line x1="10" x2="320" y1="121" y2="121" stroke="#cbd5e1"/></svg>`;
+
+    const nm = ["Sewing → Transfer","Transfer → Polybag","Polybag → Shipment"], sh = T("shp"), sa = sh.p?sh.a/sh.p:0;
+    const im = cur.indexOf(Math.max(...cur)), ch = cur.map((v,i)=>v-B[i][3]), ib = ch.map(Math.abs).indexOf(Math.max(...ch.map(Math.abs))), up = B.filter(b=>b[4]>b[3]).length;
+    $("ins").innerHTML = [
+      `Shipment achievement reached ${pc(sa)} (${sa>=.95?"on track":"below target – shipment at risk"}).`,
+      `Highest WIP: ${nm[im]} with ${f(cur[im])} pcs (limit ${f(S.lim[im])}).`,
+      `Biggest weekly change: ${nm[ib]} (${ch[ib]>0?"+":""}${f(ch[ib])} pcs); ${up} of 3 balances increasing.`
+    ].map(x=>`<li>${x}</li>`).join("");
+
+    const a = [];
+    cur.forEach((v,i) => {
+      if (v>S.lim[i]) a.push(`ESCALATE: ${nm[i]} WIP ${f(v)} exceeds IE standard ${f(S.lim[i])}.`);
+      else if (v>=S.lim[i]*.8) a.push(`${["Review Sewing output vs Transfer capacity","Improve Transfer-to-Polybag flow","Monitor Polybag completion vs shipment schedule"][i]} (WIP ${f(v)}).`);
+      else if (v<0) a.push(`Reconcile negative balance at ${nm[i]}.`);
+    });
+    a.push("Ensure shipment plan for Week 6 is confirmed.");
+    $("act").innerHTML = a.map(x=>`<li>${x}</li>`).join("");
+  }
+
+  const nmL = () => ["Sewing → Transfer","Transfer → Polybag","Polybag → Shipment"];
+  function build() {
+    if (!S) return;
+    let t = "<tr><th rowspan=2>Week</th>"+P.map(p=>`<th colspan=2>${p.n}</th>`).join("")+"</tr><tr>"+P.map(()=>"<th class=\"s\">Plan</th><th class=\"s\">Actual</th>").join("")+"</tr>";
+    S.w.forEach((w,j) => t+=`<tr><td>W${j+1}</td>`+P.map(p=>[0,1].map(k=>`<td><input type="number" min="0" data-w="${j}" data-p="${p.k}" data-k="${k}" value="${w[p.k][k]}"></td>`).join("")).join("")+"</tr>");
+    $("it").innerHTML = t;
+    $("lm").innerHTML = "<tr><th>Balance</th><th>Max WIP (PCS)</th></tr>"+nmL().map((n,i)=>`<tr><td>${n}</td><td><input type="number" min="0" data-l="${i}" value="${S.lim[i]}"></td></tr>`).join("")+`<tr><td>Waktu update</td><td><input type="text" id="ut" class="ws-update-input" value="${S.upd}"></td></tr>`;
+  }
+
+  async function fetchSavedData() {
+    const res = await fetch("/api/weekly-shipment", { cache: "no-store" });
+    const data = await res.json();
+    if (!res.ok || !data || !Array.isArray(data.w) || data.w.length !== 5 || !Array.isArray(data.lim) || data.lim.length !== 3) {
+      throw new Error((data && data.error) || "Data tersimpan tidak lengkap.");
+    }
+    return data;
+  }
+
+  async function saveToDb(payload, btn, msgEl) {
+    if (btn) btn.disabled = true;
+    msgEl.style.color = "#64748b";
+    msgEl.textContent = "Menyimpan dan memverifikasi database...";
+    try {
+      const res = await fetch("/api/weekly-shipment", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      const result = await res.json();
+      if (!res.ok || !result.ok || !result.verified) throw new Error(result.error || ("HTTP " + res.status));
+      const persisted = await fetchSavedData();
+      S = persisted;
+      build();
+      render();
+      msgEl.style.color = "#16a34a";
+      msgEl.textContent = "Berhasil disimpan dan diverifikasi di Supabase.";
+    } catch (err) {
+      msgEl.style.color = "#dc2626";
+      msgEl.textContent = "Gagal menyimpan: " + (err.message || "periksa sesi login dan koneksi database.");
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  if (canEdit) $("sv").onclick = () => {
+    let ok = true; const n = structuredClone(S);
+    document.querySelectorAll("#inp input[type=number]").forEach((i) => {
+      const v = i.value === "" ? NaN : +i.value;
+      i.classList.toggle("x", !(v >= 0));
+      if (!(v >= 0)) { ok = false; return; }
+      if (i.dataset.w !== undefined) n.w[i.dataset.w][i.dataset.p][i.dataset.k] = v;
+      else n.lim[i.dataset.l] = v;
+    });
+    const m = $("ms");
+    if (!ok) { m.style.color = "#dc2626"; m.textContent = "Ada nilai kosong/negatif – perbaiki sel merah."; return; }
+    n.upd = $("ut").value || new Date().toLocaleString("id-ID");
+    saveToDb(n, $("sv"), m);
+  };
+
+  function tab(d) {
+    $("dash").classList.toggle("hid", !d);
+    const inputPanel = $("inp");
+    if (inputPanel) inputPanel.classList.toggle("hid", d);
+    $("nD").classList.toggle("is-on", d);
+    if (canEdit) {
+      $("nI").classList.toggle("is-on", !d);
+      $("nI").setAttribute("aria-selected", String(!d));
+    }
+    $("nD").setAttribute("aria-selected", String(d));
+    if (!d && canEdit) build();
+  }
+  $("nD").onclick = () => tab(true);
+  if (canEdit) $("nI").onclick = () => tab(false);
+
+  // Never display sample/dummy figures as if they were saved production data.
+  $("kp").textContent = "Memuat data Weekly Shipment dari database...";
+  if (canEdit && startInput) tab(false);
+  fetchSavedData()
+    .then((data) => {
+      S = data;
+      render();
+      if (canEdit && !$("inp").classList.contains("hid")) build();
+    })
+    .catch((err) => {
+      $("kp").textContent = "Data gagal dimuat: " + (err.message || "Periksa koneksi database, lalu refresh.");
+      const status = $("ms");
+      if (status) { status.style.color = "#dc2626"; status.textContent = "Data database belum berhasil dimuat. Input tidak dapat disimpan sebelum data valid terbaca."; }
+    });
+})();
+</script>
+{% endblock %}

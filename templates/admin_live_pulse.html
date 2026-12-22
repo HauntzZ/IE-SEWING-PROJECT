@@ -1,0 +1,350 @@
+{% extends "base.html" %}
+{% block title %}Admin Live Pulse - Dress II{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/live_pulse.css') }}?v=20261219k">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/admin_live_pulse.css') }}?v=20261221e">
+{% endblock %}
+
+{% block content %}
+{% set line_slots = line_slots if line_slots is defined else [] %}
+{% set previous_map = {} %}
+{% for ps in previous_schedules|default([]) %}
+  {% set pcode = (ps.line_code or '')|string|trim|upper %}
+  {% if pcode %}{% set _ = previous_map.update({pcode: ps}) %}{% endif %}
+{% endfor %}
+
+{% set sched_map = {} %}
+{% if schedules is defined %}
+  {% for s in schedules %}
+    {% set code = (s.line_code or '') | string | trim | upper %}
+    {% set shift_norm = (s.shift or 'MORNING') | string | trim | upper %}
+    {% set prev = sched_map.get(code, {}) %}
+    {% set s_plan = s.daily_plan | default(0) | float %}
+    {% set prev_plan = prev.daily_plan | default(0) | float %}
+    {% if code and (
+      code not in sched_map
+      or (s_plan > 0 and prev_plan <= 0)
+      or ((s_plan > 0) == (prev_plan > 0) and (s.updated_at or '') >= (prev.updated_at or ''))
+    ) %}
+      {% set _ = sched_map.update({code: s}) %}
+    {% endif %}
+  {% endfor %}
+{% endif %}
+
+{% set latest_totals = latest_hourly_totals if latest_hourly_totals is defined else (hourly_totals if hourly_totals is defined else {}) %}
+{% set next_jams = next_jam_map if next_jam_map is defined else {} %}
+
+<main class="d2-wrap d2-ref-wrap d2-admin-light-wrap">
+  <header class="d2-hero d2-ref-hero">
+    <div class="d2-hero-left d2-ref-hero-left">
+      <button type="button" class="d2-burger d2-ref-burger" data-d2-toggle aria-label="Buka menu" aria-expanded="false">☰</button>
+      <div>
+        <p class="d2-eyebrow dash-eyebrow">Dress II Sewing · Admin Input</p>
+        <h1>Admin Monitoring</h1>
+        <p class="d2-sub dash-sub">
+          Tanggal {{ today | default('Hari Ini') }}
+          {% if updated_at %} · Update terakhir {{ updated_at }}{% endif %}
+        </p>
+      </div>
+    </div>
+    <div class="d2-ref-hero-right">
+      <a class="d2-meta-chip d2-ref-pill" href="{{ url_for('live_pulse', date=today_iso) }}">Lihat Live Pulse</a>
+    </div>
+  </header>
+
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+      <div class="flash-stack">
+        {% for category, message in messages %}
+          <div class="flash flash-{{ category }}">{{ message }}</div>
+        {% endfor %}
+      </div>
+    {% endif %}
+  {% endwith %}
+
+  <div id="bulkStatusBanner" class="flash-stack" hidden></div>
+
+  <section class="d2-pulse-toolbar">
+    <div class="d2-toolbar-left">
+      <label class="d2-toolbar-date">
+        <span>TANGGAL</span>
+        <input type="date" id="globalProdDate" value="{{ today_iso | default('') }}">
+      </label>
+      <span class="d2-toolbar-chip">
+        {{ line_slots|length }} LINE · ANGKA KUMULATIF
+      </span>
+    </div>
+
+    <div class="d2-toolbar-actions">
+      <span id="dirtyCounter" class="d2-dirty-count">0 baris diubah</span>
+      <button type="button" id="saveAllBtn" class="d2-btn-save-all">Simpan Semua</button>
+    </div>
+  </section>
+
+  <section class="d2-line-manager">
+    <button type="button" class="d2-line-manager-toggle" id="lineManagerToggle" aria-expanded="false">＋ Manage Line</button>
+    <div class="d2-line-manager-panel" id="lineManagerPanel" hidden>
+      <form method="post" action="{{ url_for('admin_live_pulse', date=today_iso) }}" class="d2-add-line-form">
+        <input type="hidden" name="action" value="add_line">
+        <input type="hidden" name="tanggal" value="{{ today_iso }}">
+        <label for="newLineCode">Tambah line baru</label>
+        <input id="newLineCode" name="new_line_code" class="d2-input" placeholder="Contoh: 14A" maxlength="12" required>
+        <button type="submit" class="d2-btn-save-all">Tambah Line</button>
+      </form>
+      <div class="d2-line-manager-list">
+        {% for item in line_master_all|default([]) %}
+        <form method="post" action="{{ url_for('admin_live_pulse', date=today_iso) }}" class="d2-line-manager-item">
+          <input type="hidden" name="action" value="toggle_line">
+          <input type="hidden" name="tanggal" value="{{ today_iso }}">
+          <input type="hidden" name="line_code" value="{{ item.line_code }}">
+          <input type="hidden" name="is_active" value="{{ 'false' if item.is_active else 'true' }}">
+          <span>Line {{ item.line_code }}</span>
+          <span class="d2-line-status {{ 'active' if item.is_active else 'inactive' }}">{{ 'Active' if item.is_active else 'Inactive' }}</span>
+          <button type="submit" class="d2-line-toggle-btn">{{ 'Nonaktifkan' if item.is_active else 'Aktifkan' }}</button>
+        </form>
+        {% endfor %}
+      </div>
+    </div>
+  </section>
+
+  <section class="d2-matrix-shell">
+    <div class="d2-matrix-scroll">
+      <div class="d2-matrix-head d2-matrix-no-jam">
+        <div>LINE</div>
+        <div>BUYER</div>
+        <div>STYLE</div>
+        <div>DAILY PLAN</div>
+        <div>WORK PLAN</div>
+        <div>WORK MIN</div>
+        <div>START TIME</div>
+        <div>SHIFT</div>
+        <div>ACTUAL KUMULATIF</div>
+        <div>STATUS</div>
+      </div>
+
+      <div class="d2-matrix-body" id="matrixBody">
+        {% for code in line_slots %}
+          {% set existing = sched_map.get(code, {}) %}
+          {% set yesterday = previous_map.get(code, {}) %}
+          {% set cur_shift = (existing.shift or 'MORNING') | string | trim | upper %}
+          {% set cum_val = latest_totals.get(code, 0) | float %}
+          {% set next_jam = next_jams.get(code, 1) %}
+
+          <div class="d2-matrix-row d2-matrix-no-jam" data-line="{{ code }}" data-dirty="0">
+            <input type="hidden" name="line_code" value="{{ code }}">
+            <input type="hidden" name="tanggal" class="row-tanggal" value="{{ today_iso | default('') }}">
+            <input type="hidden" name="jam_ke" value="{{ next_jam }}">
+
+            <div class="d2-col-line">
+              <strong>Line {{ code }}</strong>
+              <small>{{ cur_shift }}</small>
+            </div>
+
+            <div class="d2-col-style">
+              <input type="text" name="buyer" class="d2-input" value="{{ existing.buyer or '' }}" placeholder="Buyer" aria-label="Buyer Line {{ code }}">
+              <label class="d2-chk"><input type="checkbox" class="copy-yesterday" data-target="buyer" data-value="{{ yesterday.buyer or '' }}"> Copy yesterday</label>
+            </div>
+            <div class="d2-col-style">
+              <input type="text" name="style" class="d2-input" value="{{ existing.style or (existing.buyer_style or '') }}" placeholder="Style" aria-label="Style Line {{ code }}">
+              <label class="d2-chk"><input type="checkbox" class="copy-yesterday" data-target="style" data-value="{{ yesterday.style or yesterday.buyer_style or '' }}"> Copy yesterday</label>
+            </div>
+
+            <div>
+              <input
+                type="number"
+                name="daily_plan"
+                class="d2-input num"
+                value="{{ existing.daily_plan if existing.daily_plan is defined else 0 }}"
+                min="0"
+                step="any"
+                aria-label="Daily Plan Line {{ code }}"
+              >
+            </div>
+
+            <div>
+              <input
+                type="number"
+                name="work_plan"
+                class="d2-input num"
+                value="{{ existing.work_plan if existing.work_plan is defined else 0 }}"
+                min="0"
+                step="any"
+                aria-label="Work Plan Line {{ code }}"
+              >
+            </div>
+
+            <div>
+              <input
+                type="number"
+                name="working_min"
+                class="d2-input num"
+                value="{{ existing.working_min if existing.working_min is defined else 0 }}"
+                min="0"
+                aria-label="Working Min Line {{ code }}"
+              >
+            </div>
+
+            <div>
+              <input
+                type="time"
+                name="start_time"
+                class="d2-input"
+                value="{{ (existing.start_time or '07:00')[:5] }}"
+                aria-label="Start Time Line {{ code }}"
+              >
+            </div>
+
+            <div>
+              <select name="shift" class="d2-input" aria-label="Shift Line {{ code }}">
+                <option value="MORNING" {% if cur_shift == 'MORNING' %}selected{% endif %}>MORNING</option>
+                <option value="NIGHT" {% if cur_shift == 'NIGHT' %}selected{% endif %}>NIGHT</option>
+              </select>
+            </div>
+
+            <div>
+              <input
+                type="number"
+                name="actual_pcs"
+                class="d2-input num row-actual"
+                value="{{ cum_val | int if cum_val == (cum_val | int) else cum_val }}"
+                placeholder="Total kumulatif"
+                min="0"
+                step="any"
+                aria-label="Actual Kumulatif Line {{ code }}"
+              >
+            </div>
+
+            <div class="d2-col-status">
+              <span class="d2-row-state is-idle">Siap</span>
+            </div>
+          </div>
+        {% endfor %}
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+  (() => {
+    const endpoint = "{{ url_for('admin_live_pulse') }}";
+    const lineToggle = document.getElementById("lineManagerToggle");
+    const linePanel = document.getElementById("lineManagerPanel");
+    lineToggle?.addEventListener("click", () => {
+      const opening = linePanel.hidden;
+      linePanel.hidden = !opening;
+      lineToggle.setAttribute("aria-expanded", String(opening));
+      lineToggle.textContent = opening ? "− Tutup Manage Line" : "＋ Manage Line";
+    });
+    const globalDate = document.getElementById("globalProdDate");
+    const saveAllBtn = document.getElementById("saveAllBtn");
+    const dirtyCounter = document.getElementById("dirtyCounter");
+    const statusBanner = document.getElementById("bulkStatusBanner");
+    const rows = Array.from(document.querySelectorAll(".d2-matrix-row"));
+
+    const setRowState = (row, text, cls) => {
+      const badge = row.querySelector(".d2-row-state");
+      if (!badge) return;
+      badge.textContent = text;
+      badge.className = `d2-row-state ${cls}`;
+    };
+
+    const updateDirtyCount = () => {
+      const count = rows.filter((r) => r.dataset.dirty === "1").length;
+      if (dirtyCounter) dirtyCounter.textContent = `${count} baris diubah`;
+    };
+
+    const syncAllDates = () => {
+      if (!globalDate?.value) return;
+      rows.forEach((row) => {
+        const hid = row.querySelector(".row-tanggal");
+        if (hid) hid.value = globalDate.value;
+      });
+    };
+
+    globalDate?.addEventListener("change", () => {
+      if (!globalDate.value) return;
+      const url = new URL(endpoint, window.location.origin);
+      url.searchParams.set("date", globalDate.value);
+      window.location.href = url.toString();
+    });
+
+    rows.forEach((row) => {
+      row.querySelectorAll(".copy-yesterday").forEach((checkbox) => {
+        checkbox.addEventListener("change", () => {
+          if (!checkbox.checked) return;
+          const target = row.querySelector('[name="' + checkbox.dataset.target + '"]');
+          if (target) {
+            target.value = checkbox.dataset.value || "";
+            target.dispatchEvent(new Event("input", { bubbles: true }));
+          }
+        });
+      });
+      row.querySelectorAll("input, select").forEach((inp) => {
+        if (inp.classList.contains("row-tanggal")) return;
+        const markDirty = () => {
+          row.dataset.dirty = "1";
+          setRowState(row, "Belum disimpan", "is-dirty");
+          updateDirtyCount();
+        };
+        inp.addEventListener("input", markDirty);
+        inp.addEventListener("change", markDirty);
+      });
+    });
+
+    const showBanner = (msg, ok = true) => {
+      if (!statusBanner) return;
+      statusBanner.hidden = false;
+      statusBanner.innerHTML = `<div class="flash ${ok ? "flash-success" : "flash-error"}">${msg}</div>`;
+    };
+
+    saveAllBtn?.addEventListener("click", async () => {
+      syncAllDates();
+      const targets = rows.filter((r) => r.dataset.dirty === "1");
+      if (targets.length === 0) {
+        showBanner("Tidak ada baris yang diubah untuk disimpan.", false);
+        return;
+      }
+
+      saveAllBtn.disabled = true;
+      saveAllBtn.textContent = "Menyimpan...";
+
+      let okCount = 0;
+      let failCount = 0;
+
+      for (const row of targets) {
+        setRowState(row, "Menyimpan...", "is-saving");
+        const fd = new URLSearchParams();
+        row.querySelectorAll("input[name], select[name]").forEach((el) => {
+          fd.set(el.name, el.value);
+        });
+
+        try {
+          const res = await fetch(endpoint, {
+            method: "POST",
+            headers: { "Content-Type": "application/x-www-form-urlencoded" },
+            body: fd.toString(),
+          });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          row.dataset.dirty = "0";
+          setRowState(row, "Tersimpan", "is-saved");
+          okCount += 1;
+        } catch (_) {
+          setRowState(row, "Gagal", "is-error");
+          failCount += 1;
+        }
+      }
+
+      updateDirtyCount();
+      saveAllBtn.disabled = false;
+      saveAllBtn.textContent = "Simpan Semua";
+
+      if (failCount === 0) {
+        showBanner(`${okCount} line berhasil disimpan ke database (mode kumulatif).`, true);
+      } else {
+        showBanner(`${okCount} line tersimpan, ${failCount} line gagal. Cek baris berstatus Gagal.`, false);
+      }
+    });
+  })();
+</script>
+{% endblock %}
