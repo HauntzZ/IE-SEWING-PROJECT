@@ -1,0 +1,23 @@
+# Secrets and local environment
+.env
+.env.*
+!.env.example
+.vercel/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Runtime and local data
+instance/
+backups/
+*.xlsx
+*.xls
+*.db
+*.sqlite3
+
+# Editor / OS
+.DS_Store
+Thumbs.db
