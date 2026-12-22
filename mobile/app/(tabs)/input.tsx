@@ -12,6 +12,8 @@ export default function InputScreen() {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
 
+  function localDateISO() { const d = new Date(); return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, "0"), String(d.getDate()).padStart(2, "0")].join("-"); }
+
   async function saveInput() {
     setNotice("");
     const planValue = Number(plan.replace(",", "."));
@@ -27,7 +29,7 @@ export default function InputScreen() {
       const response = await fetch("https://ie-d2.vercel.app/api/mobile/daily-output", {
         method: "POST",
         headers: { "Content-Type": "application/json", "Authorization": "Bearer " + session.access_token },
-        body: JSON.stringify({ production_date: new Date().toISOString().slice(0, 10), line_code: line, plan_pcs: planValue, actual_pcs: actualValue })
+        body: JSON.stringify({ production_date: localDateISO(), line_code: line, plan_pcs: planValue, actual_pcs: actualValue })
       });
       const result = await response.json();
       if (!response.ok || !result.ok || !result.verified) throw new Error(result.error || "Data belum berhasil diverifikasi.");
