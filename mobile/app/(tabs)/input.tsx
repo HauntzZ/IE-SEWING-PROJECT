@@ -4,11 +4,12 @@ import { CalendarDays, CheckCircle2, Clock3, FileSpreadsheet, Info, Save } from 
 import { Page, Heading, Card, Pill } from "../../src/components/ui";
 import { theme } from "../../src/theme";
 import { supabase } from "../../src/lib/supabase";
+import { API_BASE_URL } from "../../src/lib/config";
 
 export default function InputScreen() {
   const [line, setLine] = useState("1");
   const [lineOptions, setLineOptions] = useState<string[]>(["1","2","3A","3B","4A","4B","5","8A","8B","9A","9B","11A","11B","12A","12B","13A","13B"]);
-  useEffect(() => { supabase.auth.getSession().then(async ({ data }) => { if (!data.session?.access_token) return; try { const res = await fetch("https://ie-d2.vercel.app/api/mobile/skill-matrix", { headers: { Authorization: "Bearer " + data.session.access_token } }); const json = await res.json(); if (res.ok && json.ok) { const active = (json.lines || []).filter((x: { is_active?: boolean }) => x.is_active).map((x: { line_code: string }) => x.line_code); if (active.length) { setLineOptions(active); setLine(current => active.includes(current) ? current : active[0]); } } } catch { /* keep last known line list until next refresh */ } }); }, []);
+  useEffect(() => { supabase.auth.getSession().then(async ({ data }) => { if (!data.session?.access_token) return; try { const res = await fetch(API_BASE_URL + "/api/mobile/skill-matrix", { headers: { Authorization: "Bearer " + data.session.access_token } }); const json = await res.json(); if (res.ok && json.ok) { const active = (json.lines || []).filter((x: { is_active?: boolean }) => x.is_active).map((x: { line_code: string }) => x.line_code); if (active.length) { setLineOptions(active); setLine(current => active.includes(current) ? current : active[0]); } } } catch { /* keep last known line list until next refresh */ } }); }, []);
   const [plan, setPlan] = useState("");
   const [actual, setActual] = useState("");
   const [busy, setBusy] = useState(false);
@@ -28,7 +29,7 @@ export default function InputScreen() {
       setBusy(true);
       const { data: { session } } = await supabase.auth.getSession();
       if (!session?.access_token) throw new Error("Sesi login berakhir. Silakan login ulang.");
-      const response = await fetch("https://ie-d2.vercel.app/api/mobile/daily-output", {
+      const response = await fetch(API_BASE_URL + "/api/mobile/daily-output", {
         method: "POST",
         headers: { "Content-Type": "application/json", "Authorization": "Bearer " + session.access_token },
         body: JSON.stringify({ production_date: localDateISO(), line_code: line, plan_pcs: planValue, actual_pcs: actualValue })
