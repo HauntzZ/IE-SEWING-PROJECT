@@ -1,8 +1,12 @@
 package com.busana.iesewing
 
+import android.content.Context
+import android.net.Uri
+
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -33,6 +37,24 @@ object IEApi {
             .header("Authorization", "Bearer $token")
             .header("Accept", "application/json").get().build()
         execute(request)
+    }
+
+
+    suspend fun uploadDailyInput(context: Context, uri: Uri, token: String): ApiResult = withContext(Dispatchers.IO) {
+        try {
+            val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                ?: return@withContext ApiResult(false, JSONObject(), "File tidak dapat dibaca.")
+            val fileBody = bytes.toRequestBody("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet".toMediaType())
+            val multipart = MultipartBody.Builder().setType(MultipartBody.FORM)
+                .addFormDataPart("file", "daily-performance.xlsx", fileBody).build()
+            val request = Request.Builder().url(BASE_URL + "/api/mobile/daily-input")
+                .header("Authorization", "Bearer $token")
+                .header("Accept", "application/json")
+                .post(multipart).build()
+            execute(request)
+        } catch (_: Exception) {
+            ApiResult(false, JSONObject(), "File gagal dibaca. Coba pilih ulang.")
+        }
     }
 
     private fun execute(request: Request): ApiResult {
