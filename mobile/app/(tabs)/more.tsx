@@ -1,9 +1,11 @@
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { useEffect, useState } from "react";
 import { router } from "expo-router";
 import { Activity, ChevronRight, ClipboardList, FileBarChart, LogOut, Settings2, Truck, UserRound } from "lucide-react-native";
 import { supabase } from "../../src/lib/supabase";
 import { Card, Heading, Page, Pill } from "../../src/components/ui";
 import { theme } from "../../src/theme";
+import { supabase } from "../../src/lib/supabase";
 
 const items = [
   { title: "Weekly Performance", subtitle: "Production plan, actual, trend and line results", icon: FileBarChart, tag: "REPORT" },
@@ -13,6 +15,8 @@ const items = [
 ];
 
 export default function MoreScreen() {
+  const [role, setRole] = useState("viewer");
+  useEffect(() => { supabase.auth.getUser().then(async ({ data }) => { if (data.user) { const { data: p } = await supabase.from("profiles").select("role").eq("id", data.user.id).maybeSingle(); setRole(p?.role || "viewer"); } }); }, []);
   async function signOut() {
     Alert.alert("Sign out", "Are you sure you want to sign out from IE Sewing?", [
       { text: "Cancel", style: "cancel" },
@@ -23,7 +27,7 @@ export default function MoreScreen() {
     <Heading eyebrow="WORKSPACE" title="More" subtitle="Reports, administration and account" />
     <Card style={styles.profile}><View style={styles.avatar}><UserRound color="#FFFFFF" size={21} /></View><View style={{ flex: 1 }}><Text style={styles.profileTitle}>IE Sewing Workspace</Text><Text style={styles.profileSub}>Connected to Dress 2 production system</Text></View><Pill label="CONNECTED" tone="green" /></Card>
     <Text style={styles.group}>REPORTS & MANAGEMENT</Text>
-    {items.map((item, i) => {
+    {items.filter(item => item.tag !== "ADMIN" || role === "admin").map((item, i) => {
       const Icon = item.icon;
       return <Pressable key={item.title} onPress={() => item.title === "Weekly Shipment" ? router.push("/weekly-shipment") : item.title === "Weekly Performance" ? router.push("/weekly-performance") : item.title === "Admin Live Pulse" ? router.push("/admin-live-pulse") : Alert.alert(item.title, "Account preferences will be available in the next module.")} style={({ pressed }) => [styles.menu, pressed && { opacity: 0.7 }]}><View style={styles.menuIcon}><Icon size={19} color={theme.colors.blue} /></View><View style={{ flex: 1 }}><Text style={styles.menuTitle}>{item.title}</Text><Text style={styles.menuSub}>{item.subtitle}</Text></View><ChevronRight size={17} color="#9AA6B7" /></Pressable>;
     })}
