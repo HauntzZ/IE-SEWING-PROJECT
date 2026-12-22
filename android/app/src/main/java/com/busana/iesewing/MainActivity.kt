@@ -44,6 +44,7 @@ class MainActivity : ComponentActivity() {
                 var token by remember { mutableStateOf(prefs.getString("access_token", null).orEmpty()) }
                 var username by remember { mutableStateOf(prefs.getString("username", "").orEmpty()) }
                 var role by remember { mutableStateOf(prefs.getString("role", "").orEmpty()) }
+                var refreshToken by remember { mutableStateOf(prefs.getString("refresh_token", "").orEmpty()) }
                 if (token.isBlank()) {
                     LoginScreen { user, pass ->
                         val result = IEApi.login(user, pass)
@@ -52,6 +53,7 @@ class MainActivity : ComponentActivity() {
                             val profile = result.body.optJSONObject("user") ?: JSONObject()
                             username = profile.optString("username", user)
                             role = profile.optString("role", "")
+                            refreshToken = result.body.optString("refresh_token")
                             prefs.edit().putString("access_token", token)
                                 .putString("refresh_token", result.body.optString("refresh_token"))
                                 .putString("username", username).putString("role", role).apply()
@@ -59,10 +61,14 @@ class MainActivity : ComponentActivity() {
                         result
                     }
                 } else {
-                    NativeHome(username, role, token) {
+                    NativeHome(username, role, token, refreshToken, onSessionUpdate = { newToken, newRefresh ->
+                        token = newToken
+                        refreshToken = newRefresh
+                        prefs.edit().putString("access_token", newToken).putString("refresh_token", newRefresh).apply()
+                    }, onLogout = {
                         prefs.edit().clear().apply()
-                        token = ""; username = ""; role = ""
-                    }
+                        token = ""; username = ""; role = ""; refreshToken = ""
+                    })
                 }
             }
         }
@@ -126,8 +132,13 @@ private val menuItems = listOf(
 )
 
 @Composable
-private fun NativeHome(username: String, role: String, token: String, onLogout: () -> Unit) {
+private fun NativeHome(
+    username: String, role: String, token: String, refreshToken: String,
+    onSessionUpdate: (String, String) -> Unit, onLogout: () -> Unit
+) {
     var selected by remember { mutableStateOf(menuItems.first()) }
+    var activeToken by remember(token) { mutableStateOf(token) }
+    var activeRefreshToken by remember(refreshToken) { mutableStateOf(refreshToken) }
     var payload by remember { mutableStateOf<JSONObject?>(null) }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
@@ -141,7 +152,16 @@ private fun NativeHome(username: String, role: String, token: String, onLogout: 
             uploading = true
             uploadMessage = ""
             scope.launch {
-                val result = IEApi.uploadDailyInput(context, uri, token)
+                var result = IEApi.uploadDailyInput(context, uri, activeToken)
+                if (!result.ok && result.statusCode == 401 && activeRefreshToken.isNotBlank()) {
+                    val refreshed = IEApi.refresh(activeRefreshToken)
+                    if (refreshed.ok) {
+                        activeToken = refreshed.body.optString("access_token")
+                        activeRefreshToken = refreshed.body.optString("refresh_token", activeRefreshToken)
+                        onSessionUpdate(activeToken, activeRefreshToken)
+                        result = IEApi.uploadDailyInput(context, uri, activeToken)
+                    }
+                }
                 uploading = false
                 uploadMessage = if (result.ok) {
                     "Upload berhasil: ${result.body.optInt("rows")} baris data."
@@ -156,7 +176,16 @@ private fun NativeHome(username: String, role: String, token: String, onLogout: 
         error = ""
         payload = null
         scope.launch {
-            val result = IEApi.get(item.path, token)
+            var result = IEApi.get(item.path, activeToken)
+            if (!result.ok && result.statusCode == 401 && activeRefreshToken.isNotBlank()) {
+                val refreshed = IEApi.refresh(activeRefreshToken)
+                if (refreshed.ok) {
+                    activeToken = refreshed.body.optString("access_token")
+                    activeRefreshToken = refreshed.body.optString("refresh_token", activeRefreshToken)
+                    onSessionUpdate(activeToken, activeRefreshToken)
+                    result = IEApi.get(item.path, activeToken)
+                }
+            }
             loading = false
             if (result.ok) payload = result.body.optJSONObject("data") ?: result.body
             else error = result.message
