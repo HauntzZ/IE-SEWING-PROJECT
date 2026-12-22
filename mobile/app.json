@@ -1,0 +1,18 @@
+{
+  "expo": {
+    "name": "IE Sewing",
+    "slug": "ie-sewing-mobile",
+    "scheme": "iesewing",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": true,
+    "plugins": ["expo-router", "expo-secure-store"],
+    "android": {
+      "package": "com.busanaapparel.iesewing",
+      "adaptiveIcon": { "backgroundColor": "#102A56" },
+      "edgeToEdgeEnabled": true
+    },
+    "experiments": { "typedRoutes": true }
+  }
+}
