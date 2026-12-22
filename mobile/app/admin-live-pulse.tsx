@@ -3,13 +3,17 @@ import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from "react-nat
 import { Activity, ShieldAlert } from "lucide-react-native";
 import { Card, Heading, Page, Pill } from "../src/components/ui";
 import { theme } from "../src/theme";
+import { supabase } from "../src/lib/supabase";
 
 export default function AdminLivePulseScreen() {
   const [data, setData] = useState<any>(null);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState("");
   useEffect(() => {
-    fetch("https://ie-d2.vercel.app/api/live-pulse").then(async r => {
+    supabase.auth.getSession().then(({ data }) => {
+      if (!data.session?.access_token) throw new Error("Please sign in again.");
+      return fetch("https://ie-d2.vercel.app/api/mobile/live-pulse", { headers: { Authorization: "Bearer " + data.session.access_token } });
+    }).then(async r => {
       if (!r.ok) throw new Error("Live Pulse data unavailable.");
       setData(await r.json());
     }).catch(e => setError(e instanceof Error ? e.message : "Connection error.")).finally(() => setBusy(false));
