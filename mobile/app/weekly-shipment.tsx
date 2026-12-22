@@ -3,6 +3,7 @@ import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from "react-nat
 import { ArrowRight, Truck } from "lucide-react-native";
 import { Card, Heading, Page, Pill } from "../src/components/ui";
 import { theme } from "../src/theme";
+import { API_BASE_URL } from "../src/lib/config";
 
 type Pair = [number, number];
 type Weekly = { w: Array<{ sew: Pair; tra: Pair; pol: Pair; shp: Pair }>; lim: number[]; upd: string };
@@ -13,7 +14,7 @@ export default function WeeklyShipmentScreen() {
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState("");
   useEffect(() => {
-    fetch("https://ie-d2.vercel.app/api/weekly-shipment").then(async r => {
+    fetch(API_BASE_URL + "/api/weekly-shipment").then(async r => {
       const j = await r.json();
       if (!r.ok || !j.ok) throw new Error(j.error || "Weekly Shipment data unavailable.");
       setData(j);
