@@ -25,7 +25,7 @@ export default function MoreScreen() {
     <Text style={styles.group}>REPORTS & MANAGEMENT</Text>
     {items.map((item, i) => {
       const Icon = item.icon;
-      return <Pressable key={item.title} onPress={() => Alert.alert(item.title, "This native module is in the integration phase. The existing website remains available at ie-d2.vercel.app.")} style={({ pressed }) => [styles.menu, pressed && { opacity: 0.7 }]}><View style={styles.menuIcon}><Icon size={19} color={theme.colors.blue} /></View><View style={{ flex: 1 }}><Text style={styles.menuTitle}>{item.title}</Text><Text style={styles.menuSub}>{item.subtitle}</Text></View><ChevronRight size={17} color="#9AA6B7" /></Pressable>;
+      return <Pressable key={item.title} onPress={() => item.title === "Weekly Shipment" ? router.push("/weekly-shipment") : item.title === "Weekly Performance" ? router.push("/weekly-performance") : item.title === "Admin Live Pulse" ? router.push("/admin-live-pulse") : Alert.alert(item.title, "Account preferences will be available in the next module.")} style={({ pressed }) => [styles.menu, pressed && { opacity: 0.7 }]}><View style={styles.menuIcon}><Icon size={19} color={theme.colors.blue} /></View><View style={{ flex: 1 }}><Text style={styles.menuTitle}>{item.title}</Text><Text style={styles.menuSub}>{item.subtitle}</Text></View><ChevronRight size={17} color="#9AA6B7" /></Pressable>;
     })}
     <Text style={styles.group}>SESSION</Text>
     <Pressable onPress={signOut} style={styles.logout}><LogOut size={18} color={theme.colors.red} /><Text style={styles.logoutText}>Sign out</Text></Pressable>
