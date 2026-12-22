@@ -6,7 +6,8 @@ import { supabase } from "../../src/lib/supabase";
 import { theme } from "../../src/theme";
 import { Card, Heading, Page, Pill, SectionTitle } from "../../src/components/ui";
 
-const API = "https://ie-d2.vercel.app";
+import { API_BASE_URL } from "../../src/lib/config";
+const API = API_BASE_URL;
 type LiveData = { kpi?: { plan_per_day?: number; act_per_day?: number; updated_at?: string }; updated_at_label?: string; schedules?: Array<{ line_code: string; daily_plan: number; buyer?: string; style?: string }> };
 
 const number = (v?: number) => Math.round(v || 0).toLocaleString("id-ID");
@@ -23,7 +24,7 @@ export default function DashboardScreen() {
       setError("");
       const [{ data: { user: authUser } }, response] = await Promise.all([
         supabase.auth.getUser(),
-        fetch(API + "/api/live-pulse")
+        fetch(API_BASE_URL + "/api/live-pulse")
       ]);
       if (!authUser) { router.replace("/"); return; }
       const { data: profile } = await supabase.from("profiles").select("display_name, username").eq("id", authUser.id).maybeSingle();
