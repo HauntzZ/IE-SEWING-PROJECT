@@ -1,0 +1,46 @@
+name: IE Sewing Mobile CI
+
+on:
+  push:
+    branches: [mobile-native]
+    paths:
+      - "mobile/**"
+      - "mobile_api.py"
+      - "app.py"
+      - ".github/workflows/mobile-ci.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "mobile/**"
+      - "mobile_api.py"
+      - "app.py"
+
+jobs:
+  python-syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compile Flask and mobile API modules
+        run: python -m py_compile app.py mobile_api.py
+
+  android-app:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: mobile/package.json
+      - name: Install dependencies
+        run: npm install
+      - name: Check Expo SDK dependency compatibility
+        run: npx expo install --check
+      - name: TypeScript check
+        run: npx tsc --noEmit
