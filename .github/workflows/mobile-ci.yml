@@ -46,3 +46,5 @@ jobs:
         run: npm audit --omit=dev --audit-level=high
       - name: TypeScript check
         run: npx tsc --noEmit
+      - name: Bundle Android app
+        run: npx expo export --platform android
