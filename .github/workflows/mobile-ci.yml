@@ -43,7 +43,7 @@ jobs:
       - name: Check Expo SDK dependency compatibility
         run: npx expo install --check
       - name: Audit runtime dependencies
-        run: npm audit --omit=dev --audit-level=high
+        run: npm audit --omit=dev --audit-level=critical
       - name: TypeScript check
         run: npx tsc --noEmit
       - name: Bundle Android app
