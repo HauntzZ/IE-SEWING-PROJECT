@@ -1,43 +1,67 @@
 import { useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { CalendarDays, CheckCircle2, Clock3, FileSpreadsheet, Info, Save } from "lucide-react-native";
 import { Page, Heading, Card, Pill } from "../../src/components/ui";
 import { theme } from "../../src/theme";
+import { supabase } from "../../src/lib/supabase";
 
 export default function InputScreen() {
   const [line, setLine] = useState("1");
   const [plan, setPlan] = useState("");
   const [actual, setActual] = useState("");
-  const [hours, setHours] = useState("8");
-  const [shift, setShift] = useState<"MORNING" | "NIGHT">("MORNING");
+  const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
+
+  async function saveInput() {
+    setNotice("");
+    const planValue = Number(plan.replace(",", "."));
+    const actualValue = Number(actual.replace(",", "."));
+    if (!plan.trim() || !actual.trim() || !Number.isFinite(planValue) || !Number.isFinite(actualValue) || planValue < 0 || actualValue < 0) {
+      setNotice("Plan dan actual wajib berupa angka valid dan tidak boleh negatif.");
+      return;
+    }
+    try {
+      setBusy(true);
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session?.access_token) throw new Error("Sesi login berakhir. Silakan login ulang.");
+      const response = await fetch("https://ie-d2.vercel.app/api/mobile/daily-output", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Authorization": "Bearer " + session.access_token },
+        body: JSON.stringify({ production_date: new Date().toISOString().slice(0, 10), line_code: line, plan_pcs: planValue, actual_pcs: actualValue })
+      });
+      const result = await response.json();
+      if (!response.ok || !result.ok || !result.verified) throw new Error(result.error || "Data belum berhasil diverifikasi.");
+      setNotice("Saved and verified · " + result.saved + " line record(s).");
+      setPlan("");
+      setActual("");
+    } catch (e) {
+      setNotice(e instanceof Error ? e.message : "Gagal menyimpan data. Periksa koneksi.");
+    } finally { setBusy(false); }
+  }
 
   return (
     <Page>
       <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
         <Heading eyebrow="PRODUCTION WORKSPACE" title="Daily Input" subtitle="Fast, guided production data entry" right={<Pill label="IE ACCESS" />} />
         <Card style={styles.dateCard}><CalendarDays size={18} color={theme.colors.blue} /><View style={{ flex: 1 }}><Text style={styles.dateTitle}>Production date</Text><Text style={styles.dateText}>{new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })}</Text></View><Pill label="Today" /></Card>
-        <Text style={styles.section}>LINE & SHIFT</Text>
+        <Text style={styles.section}>SELECT PRODUCTION LINE</Text>
         <Card>
-          <Text style={styles.label}>Select production line</Text>
           <View style={styles.lineWrap}>{["1","2","3A","3B","4A","4B","5","8A","8B","9A","9B","11A","11B","12A","12B","13A","13B"].map(x => <Pressable key={x} onPress={() => setLine(x)} style={[styles.lineChip, line === x && styles.lineChipActive]}><Text style={[styles.lineChipText, line === x && styles.lineChipTextActive]}>{x}</Text></Pressable>)}</View>
-          <Text style={[styles.label, { marginTop: 19 }]}>Shift</Text>
-          <View style={styles.segment}>{(["MORNING","NIGHT"] as const).map(s => <Pressable key={s} onPress={() => setShift(s)} style={[styles.segmentItem, shift === s && styles.segmentActive]}><Text style={[styles.segmentText, shift === s && styles.segmentTextActive]}>{s === "MORNING" ? "Morning" : "Night shift"}</Text></Pressable>)}</View>
         </Card>
-        <Text style={styles.section}>PRODUCTION TARGET</Text>
+        <Text style={styles.section}>PRODUCTION PERFORMANCE</Text>
         <Card>
           <Text style={styles.label}>Daily plan (pcs)</Text>
-          <TextInput value={plan} onChangeText={setPlan} keyboardType="number-pad" placeholder="e.g. 4,500" style={styles.input} placeholderTextColor="#9AA6B7" />
-          <View style={styles.twoCol}>
-            <View style={{ flex: 1 }}><Text style={styles.label}>Actual output (pcs)</Text><TextInput value={actual} onChangeText={setActual} keyboardType="number-pad" placeholder="0" style={styles.input} placeholderTextColor="#9AA6B7" /></View>
-            <View style={{ flex: 1 }}><Text style={styles.label}>Working hours</Text><TextInput value={hours} onChangeText={setHours} keyboardType="decimal-pad" placeholder="8" style={styles.input} placeholderTextColor="#9AA6B7" /></View>
-          </View>
-          <View style={styles.info}><Info size={16} color={theme.colors.blue} /><Text style={styles.infoText}>Angka akan divalidasi sebelum disimpan. Data produksi aktual tidak akan ditimpa tanpa konfirmasi.</Text></View>
-          <Pressable onPress={() => setNotice("Form mobile sudah siap secara UI. Penyimpanan produksi akan diaktifkan setelah endpoint API mobile dan izin role selesai diverifikasi.")} style={styles.save}><Save color="#FFFFFF" size={18} /><Text style={styles.saveText}>Save production input</Text></Pressable>
+          <TextInput value={plan} onChangeText={setPlan} keyboardType="number-pad" placeholder="e.g. 4500" style={styles.input} placeholderTextColor="#9AA6B7" />
+          <Text style={[styles.label, { marginTop: 16 }]}>Actual output (pcs)</Text>
+          <TextInput value={actual} onChangeText={setActual} keyboardType="number-pad" placeholder="e.g. 4210" style={styles.input} placeholderTextColor="#9AA6B7" />
+          <View style={styles.info}><Info size={16} color={theme.colors.blue} /><Text style={styles.infoText}>Data akan memperbarui Daily Performance dan dashboard setelah server mengonfirmasi penyimpanan.</Text></View>
+          <Pressable onPress={saveInput} disabled={busy} style={({ pressed }) => [styles.save, pressed && { opacity: 0.85 }, busy && { opacity: 0.7 }]}>
+            {busy ? <ActivityIndicator color="#FFFFFF" /> : <><Save color="#FFFFFF" size={18} /><Text style={styles.saveText}>Save production input</Text></>}
+          </Pressable>
           {!!notice && <Text style={styles.notice}>{notice}</Text>}
         </Card>
         <Text style={styles.section}>OTHER INPUT METHODS</Text>
-        <Card style={styles.uploadCard}><FileSpreadsheet size={22} color={theme.colors.green} /><View style={{ flex: 1 }}><Text style={styles.uploadTitle}>Excel daily performance</Text><Text style={styles.uploadSub}>Upload the standard workbook from your phone</Text></View><Pill label="Coming next" tone="amber" /></Card>
+        <Card style={styles.uploadCard}><FileSpreadsheet size={22} color={theme.colors.green} /><View style={{ flex: 1 }}><Text style={styles.uploadTitle}>Excel daily performance</Text><Text style={styles.uploadSub}>Workbook upload will be added in the next integration pass</Text></View><Pill label="In progress" tone="amber" /></Card>
         <View style={{ height: 24 }} />
       </ScrollView>
     </Page>
