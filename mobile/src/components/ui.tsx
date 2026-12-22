@@ -1,15 +1,16 @@
 import type { ReactNode } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { ChevronRight } from "lucide-react-native";
 import { theme } from "../theme";
 
 export function Page({ children }: { children: ReactNode }) {
-  return <View style={styles.page}>{children}</View>;
+  return <SafeAreaView edges={["top", "left", "right"]} style={styles.page}>{children}</SafeAreaView>;
 }
 export function Heading({ eyebrow, title, subtitle, right }: { eyebrow?: string; title: string; subtitle?: string; right?: ReactNode }) {
   return <View style={styles.heading}><View style={{ flex: 1 }}>{!!eyebrow && <Text style={styles.eyebrow}>{eyebrow}</Text>}<Text style={styles.title}>{title}</Text>{!!subtitle && <Text style={styles.subtitle}>{subtitle}</Text>}</View>{right}</View>;
 }
-export function Card({ children, style }: { children: ReactNode; style?: object }) {
+export function Card({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
   return <View style={[styles.card, style]}>{children}</View>;
 }
 export function SectionTitle({ title, action, onPress }: { title: string; action?: string; onPress?: () => void }) {
