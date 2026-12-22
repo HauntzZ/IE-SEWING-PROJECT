@@ -197,3 +197,142 @@ def mobile_daily_input_upload():
     except Exception:
         current_app.logger.exception("Mobile daily input upload failed")
         return jsonify({"ok": False, "error": "Upload gagal disimpan ke database."}), 500
+
+
+@mobile_api.post("/api/mobile/monitoring")
+def mobile_monitoring_save():
+    denied = _require_roles("admin")
+    if denied:
+        return denied
+    body = request.get_json(silent=True) or {}
+    try:
+        tanggal = str(body.get("tanggal") or datetime.now(WIB).strftime("%Y-%m-%d"))[:10]
+        line_code = str(body.get("line_code") or "").strip().upper()
+        shift = str(body.get("shift") or "MORNING").strip().upper()
+        if not line_code:
+            return jsonify({"ok": False, "error": "Line wajib dipilih."}), 400
+        daily_plan = float(body.get("daily_plan") or 0)
+        work_plan = float(body.get("work_plan") or 0)
+        working_min = int(float(body.get("working_min") or 0))
+        jam_ke = int(float(body.get("jam_ke") or 1))
+        actual_pcs = float(body.get("actual_pcs") or 0)
+        if min(daily_plan, work_plan, working_min, jam_ke, actual_pcs) < 0 or jam_ke < 1:
+            return jsonify({"ok": False, "error": "Nilai input tidak boleh negatif."}), 400
+        now = datetime.now(WIB).strftime("%Y-%m-%d %H:%M:%S")
+        from app import _save_pulse_to_db
+        schedule = {
+            "tanggal": tanggal, "line_code": line_code, "shift": shift,
+            "buyer_style": str(body.get("buyer_style") or ""),
+            "buyer": str(body.get("buyer") or ""), "style": str(body.get("style") or ""),
+            "daily_plan": daily_plan, "work_plan": work_plan,
+            "working_min": working_min, "start_time": str(body.get("start_time") or "07:00"),
+            "updated_at": now,
+        }
+        hourly = {"tanggal": tanggal, "line_code": line_code, "shift": shift,
+                  "jam_ke": jam_ke, "work_plan": work_plan,
+                  "actual_pcs": actual_pcs, "updated_at": now}
+        if not _save_pulse_to_db(schedule, hourly):
+            return jsonify({"ok": False, "error": "Gagal menyimpan monitoring ke database."}), 503
+        return jsonify({"ok": True, "message": f"Data Line {line_code} berhasil disimpan."})
+    except (TypeError, ValueError):
+        return jsonify({"ok": False, "error": "Periksa kembali nilai angka pada input."}), 400
+
+
+@mobile_api.post("/api/mobile/weekly-shipment")
+def mobile_weekly_shipment_save():
+    denied = _require_roles("admin")
+    if denied:
+        return denied
+    body = request.get_json(silent=True) or {}
+    weeks = body.get("w")
+    limits = body.get("lim")
+    if not isinstance(weeks, list) or len(weeks) != 5 or not isinstance(limits, list) or len(limits) != 3:
+        return jsonify({"ok": False, "error": "Input harus berisi lima minggu dan tiga batas WIP."}), 400
+    try:
+        def number(value, label):
+            result = float(str(value).replace(",", "."))
+            if result < 0 or not __import__("math").isfinite(result):
+                raise ValueError(f"{label} harus angka valid dan tidak negatif.")
+            return result
+        rows = []
+        for index, week in enumerate(weeks, start=1):
+            if not isinstance(week, dict):
+                raise ValueError(f"Format W{index} tidak valid.")
+            values = {}
+            for stage in ("sew", "tra", "pol", "shp"):
+                pair = week.get(stage)
+                if not isinstance(pair, list) or len(pair) != 2:
+                    raise ValueError(f"Plan dan Actual {stage.upper()} W{index} wajib diisi.")
+                values[f"{stage}_plan"] = number(pair[0], f"{stage.upper()} Plan W{index}")
+                values[f"{stage}_actual"] = number(pair[1], f"{stage.upper()} Actual W{index}")
+            rows.append({"week_no": index, **values})
+        wip = [number(v, f"Batas WIP {i+1}") for i, v in enumerate(limits)]
+        upd = str(body.get("upd") or datetime.now(WIB).strftime("%d %b %Y %H:%M"))[:100]
+        result = _supabase_rest("rpc/save_weekly_shipment", "POST", payload={"payload": {**body, "upd": upd}})
+        if not isinstance(result, dict) or not result.get("ok"):
+            raise RuntimeError("Database tidak mengonfirmasi penyimpanan.")
+        saved = _supabase_rest("weekly_shipment_data", query="select=week_no,sew_plan,sew_actual,tra_plan,tra_actual,pol_plan,pol_actual,shp_plan,shp_actual&order=week_no.asc") or []
+        settings = _supabase_rest("weekly_shipment_settings", query="select=lim_sew_tra,lim_tra_pol,lim_pol_shp,upd_label&id=eq.1&limit=1") or []
+        if len(saved) != 5 or len(settings) != 1:
+            raise RuntimeError("Verifikasi data tersimpan tidak lengkap.")
+        for i, row in enumerate(saved):
+            if int(row.get("week_no", 0)) != i + 1 or any(float(row.get(k, -1)) != float(v) for k, v in rows[i].items() if k != "week_no"):
+                raise RuntimeError(f"Verifikasi W{i+1} gagal.")
+        st = settings[0]
+        if [int(st.get("lim_sew_tra", -1)), int(st.get("lim_tra_pol", -1)), int(st.get("lim_pol_shp", -1))] != [int(v) for v in wip] or st.get("upd_label") != upd:
+            raise RuntimeError("Verifikasi batas WIP gagal.")
+        return jsonify({"ok": True, "verified": True, "upd": upd})
+    except ValueError as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 400
+    except Exception:
+        current_app.logger.exception("Mobile weekly shipment save failed")
+        return jsonify({"ok": False, "error": "Gagal menyimpan Weekly Shipment."}), 500
+
+
+@mobile_api.post("/api/mobile/skill-matrix")
+def mobile_skill_matrix_manage():
+    denied = _require_roles("admin")
+    if denied:
+        return denied
+    body = request.get_json(silent=True) or {}
+    action = str(body.get("action") or "add_operator")
+    try:
+        if action == "add_line":
+            code = str(body.get("line_code") or "").strip().upper()
+            if not code or len(code) > 20:
+                raise ValueError("Kode line wajib diisi (maksimal 20 karakter).")
+            _supabase_rest("d2_skill_matrix_lines", "POST", "on_conflict=line_code",
+                           [{"line_code": code, "is_active": True}],
+                           "resolution=merge-duplicates,return=minimal")
+            return jsonify({"ok": True, "message": f"Line {code} berhasil ditambahkan."})
+        if action == "toggle_line":
+            code = str(body.get("line_code") or "").strip().upper()
+            if not code:
+                raise ValueError("Kode line tidak valid.")
+            active = bool(body.get("is_active"))
+            _supabase_rest("d2_skill_matrix_lines", "PATCH", "line_code=eq." + __import__("urllib.parse").parse.quote(code, safe=""),
+                           {"is_active": active}, "return=minimal")
+            return jsonify({"ok": True, "message": f"Status Line {code} diperbarui."})
+        name = str(body.get("name") or "").strip()
+        nik = str(body.get("nik") or "").strip()
+        process = str(body.get("process") or "").strip()
+        line_code = str(body.get("line_code") or "").strip().upper()
+        smv = float(str(body.get("smv") or "").replace(",", "."))
+        if not all((name, nik, process, line_code)) or smv <= 0 or not __import__("math").isfinite(smv):
+            raise ValueError("Nama, NIK, proses, line, dan SMV valid wajib diisi.")
+        active = _supabase_rest("d2_skill_matrix_lines", query="select=line_code&line_code=eq." + __import__("urllib.parse").parse.quote(line_code, safe="") + "&is_active=eq.true&limit=1") or []
+        if not active:
+            raise ValueError("Line tidak ditemukan atau sedang nonaktif.")
+        profile = g.mobile_profile
+        _supabase_rest("d2_skill_matrix_operators", "POST", payload=[{
+            "name": name, "nik": nik, "process": process, "smv": round(smv, 3),
+            "line_code": line_code, "created_by": profile.get("id"),
+            "updated_at": datetime.now(WIB).isoformat(),
+        }], prefer="return=minimal")
+        grade = "A" if smv > 1 else ("B" if smv >= 0.6 else "C")
+        return jsonify({"ok": True, "message": f"Operator berhasil disimpan. Grade {grade}."})
+    except ValueError as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 400
+    except Exception:
+        current_app.logger.exception("Mobile Skill Matrix update failed")
+        return jsonify({"ok": False, "error": "Gagal menyimpan Skill Matrix."}), 500
