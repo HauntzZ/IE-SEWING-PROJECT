@@ -1,0 +1,61 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { Search, Users } from "lucide-react-native";
+import { Card, Heading, Page, Pill } from "../../src/components/ui";
+import { theme } from "../../src/theme";
+
+type Operator = { id: number | string; name: string; process?: string; smv?: number; line_code?: string; grade?: string };
+const API = "https://ie-d2.vercel.app";
+const lines = ["ALL","1","2","3A","3B","4A","4B","5","8A","8B","9A","9B","11A","11B","12A","12B","13A","13B"];
+
+export default function PeopleScreen() {
+  const [operators, setOperators] = useState<Operator[]>([]);
+  const [query, setQuery] = useState("");
+  const [line, setLine] = useState("ALL");
+  const [busy, setBusy] = useState(true);
+  const [error, setError] = useState("");
+  const load = useCallback(async () => {
+    try {
+      setError("");
+      const res = await fetch(API + "/api/skill-matrix-data");
+      if (!res.ok) throw new Error("Skill Matrix data could not be loaded.");
+      const json = await res.json();
+      setOperators(json.operators || []);
+    } catch (e) { setError(e instanceof Error ? e.message : "Connection error."); }
+    finally { setBusy(false); }
+  }, []);
+  useEffect(() => { load(); }, [load]);
+  const filtered = useMemo(() => operators.filter(o => (line === "ALL" || o.line_code === line) && o.name.toLowerCase().includes(query.toLowerCase())), [operators, line, query]);
+
+  return <Page><View style={{ flex: 1 }}>
+    <Heading eyebrow="PEOPLE & CAPABILITY" title="Skill Matrix" subtitle={operators.length + " operators in directory"} right={<View style={styles.icon}><Users color={theme.colors.blue} size={19} /></View>} />
+    <View style={styles.search}><Search color={theme.colors.muted} size={18} /><TextInput value={query} onChangeText={setQuery} placeholder="Search operator name..." placeholderTextColor="#9AA6B7" style={styles.searchInput} /></View>
+    <Text style={styles.filterLabel}>FILTER BY LINE</Text>
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.filters}>{lines.map(x => <Pressable key={x} onPress={() => setLine(x)} style={[styles.filter, line === x && styles.filterActive]}><Text style={[styles.filterText, line === x && styles.filterTextActive]}>{x === "ALL" ? "All lines" : "Line " + x}</Text></Pressable>)}</ScrollView>
+    {busy ? <ActivityIndicator color={theme.colors.blue} style={{ margin: 30 }} /> : error ? <Card><Text style={styles.error}>{error}</Text></Card> : <ScrollView showsVerticalScrollIndicator={false}>
+      <Text style={styles.count}>{filtered.length} operators found</Text>
+      {filtered.map(o => <Card key={String(o.id)} style={styles.operator}><View style={styles.avatar}><Text style={styles.avatarText}>{o.name.slice(0,1).toUpperCase()}</Text></View><View style={{ flex: 1 }}><Text style={styles.name}>{o.name}</Text><Text style={styles.meta}>{o.process || "Process not specified"} · Line {o.line_code || "—"}</Text><Text style={styles.smv}>SMV {Number(o.smv || 0).toFixed(2)}</Text></View><Pill label={"GRADE " + (o.grade || "—")} tone={o.grade === "A" ? "green" : o.grade === "B" ? "blue" : "amber"} /></Card>)}
+      {!filtered.length && <Card><Text style={styles.empty}>No operators match your search.</Text></Card>}
+    </ScrollView>}
+  </View></Page>;
+}
+const styles = StyleSheet.create({
+  icon: { width: 40, height: 40, borderRadius: 14, backgroundColor: theme.colors.blueSoft, alignItems: "center", justifyContent: "center" },
+  search: { flexDirection: "row", alignItems: "center", gap: 10, height: 48, borderWidth: 1, borderColor: theme.colors.border, borderRadius: 14, backgroundColor: "#FFFFFF", paddingHorizontal: 13 },
+  searchInput: { flex: 1, color: theme.colors.ink, fontSize: 12 },
+  filterLabel: { color: theme.colors.muted, fontSize: 9, fontWeight: "900", letterSpacing: 1.1, marginTop: 19, marginBottom: 9 },
+  filters: { flexGrow: 0, marginBottom: 12 },
+  filter: { paddingHorizontal: 13, height: 34, justifyContent: "center", borderRadius: 99, borderWidth: 1, borderColor: theme.colors.border, marginRight: 7, backgroundColor: "#FFFFFF" },
+  filterActive: { backgroundColor: theme.colors.navy, borderColor: theme.colors.navy },
+  filterText: { color: theme.colors.muted, fontSize: 10, fontWeight: "700" },
+  filterTextActive: { color: "#FFFFFF" },
+  count: { color: theme.colors.muted, fontSize: 10, fontWeight: "700", marginBottom: 10, marginTop: 3 },
+  operator: { flexDirection: "row", alignItems: "center", gap: 11, marginBottom: 8, padding: 12 },
+  avatar: { width: 39, height: 39, borderRadius: 13, backgroundColor: theme.colors.blueSoft, alignItems: "center", justifyContent: "center" },
+  avatarText: { color: theme.colors.blue, fontSize: 15, fontWeight: "900" },
+  name: { color: theme.colors.ink, fontSize: 12, fontWeight: "900" },
+  meta: { color: theme.colors.muted, fontSize: 10, marginTop: 3 },
+  smv: { color: theme.colors.muted, fontSize: 9, marginTop: 4 },
+  empty: { color: theme.colors.muted, fontSize: 12, textAlign: "center" },
+  error: { color: theme.colors.red, fontSize: 12 }
+});
