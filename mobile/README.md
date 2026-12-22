@@ -25,4 +25,4 @@ eas build --platform android --profile preview
 The preview profile is configured for an installable APK. Never put a Supabase secret/service-role key in the app.
 
 ## Integration status
-This branch is the native mobile foundation and UI shell. API parity is a separate implementation phase: existing web routes are predominantly Flask session/form routes, so the app must not bypass role checks or write directly to production tables until authenticated mobile endpoints and RLS are verified.
+The branch includes native login, dashboard, daily-output input, live monitoring, Skill Matrix directory, Weekly Performance, Weekly Shipment read view, and role-aware Admin Live Pulse view. The authenticated Flask mobile API validates the current Supabase JWT and profile role; daily-output and admin writes are guarded and verified after save. The remaining work is completing native edit flows for Admin Live Pulse, Skill Matrix administration, Weekly Shipment, Excel workbook import, and end-to-end Android testing. The mobile branch is isolated from production until reviewed and deployed.
