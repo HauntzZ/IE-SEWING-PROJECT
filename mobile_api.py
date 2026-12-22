@@ -1,6 +1,8 @@
 """Bearer-token API for the native IE Sewing Android client."""
 from datetime import datetime
 import os
+import math
+from urllib.parse import quote
 
 from flask import Blueprint, current_app, g, jsonify, request, session
 
@@ -251,7 +253,7 @@ def mobile_weekly_shipment_save():
     try:
         def number(value, label):
             result = float(str(value).replace(",", "."))
-            if result < 0 or not __import__("math").isfinite(result):
+            if result < 0 or not math.isfinite(result):
                 raise ValueError(f"{label} harus angka valid dan tidak negatif.")
             return result
         rows = []
@@ -310,7 +312,7 @@ def mobile_skill_matrix_manage():
             if not code:
                 raise ValueError("Kode line tidak valid.")
             active = bool(body.get("is_active"))
-            _supabase_rest("d2_skill_matrix_lines", "PATCH", "line_code=eq." + __import__("urllib.parse").parse.quote(code, safe=""),
+            _supabase_rest("d2_skill_matrix_lines", "PATCH", "line_code=eq." + quote(code, safe=""),
                            {"is_active": active}, "return=minimal")
             return jsonify({"ok": True, "message": f"Status Line {code} diperbarui."})
         name = str(body.get("name") or "").strip()
