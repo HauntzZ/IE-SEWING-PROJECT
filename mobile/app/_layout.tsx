@@ -9,6 +9,9 @@ export default function RootLayout() {
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.colors.canvas } }}>
         <Stack.Screen name="index" />
         <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="weekly-shipment" />
+        <Stack.Screen name="weekly-performance" />
+        <Stack.Screen name="admin-live-pulse" />
       </Stack>
     </>
   );
