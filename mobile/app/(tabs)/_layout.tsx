@@ -1,8 +1,25 @@
-import { Tabs } from "expo-router";
+import { useEffect, useState } from "react";
+import { ActivityIndicator, View } from "react-native";
+import { Tabs, router } from "expo-router";
 import { Activity, BarChart3, ClipboardPenLine, Users, LayoutGrid } from "lucide-react-native";
+import { supabase } from "../../src/lib/supabase";
 import { theme } from "../../src/theme";
 
 export default function TabLayout() {
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    let active = true;
+    supabase.auth.getSession().then(({ data }) => {
+      if (!active) return;
+      if (!data.session) router.replace("/");
+      else setReady(true);
+    });
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (!session) router.replace("/");
+    });
+    return () => { active = false; listener.subscription.unsubscribe(); };
+  }, []);
+  if (!ready) return <View style={{ flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: theme.colors.canvas }}><ActivityIndicator color={theme.colors.blue} /></View>;
   return (
     <Tabs screenOptions={{
       headerShown: false,
