@@ -2,6 +2,8 @@ package com.busana.iesewing
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -15,6 +17,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalContext
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import kotlinx.coroutines.launch
@@ -108,7 +111,7 @@ private fun LoginScreen(onLogin: suspend (String, String) -> ApiResult) {
     }
 }
 
-private data class NativeMenu(val title: String, val subtitle: String, val path: String)
+private data class NativeMenu(val title: String, val subtitle: String, val path: String, val adminOnly: Boolean = false)
 
 private val menuItems = listOf(
     NativeMenu("Dashboard", "Daily output and sewing performance", "/api/mobile/dashboard"),
@@ -116,7 +119,10 @@ private val menuItems = listOf(
     NativeMenu("Daily Input", "Daily performance Excel upload", "/api/mobile/daily-input"),
     NativeMenu("Weekly Shipment", "Sewing to shipment flow", "/api/mobile/weekly-shipment"),
     NativeMenu("Weekly Performance", "Weekly plan vs actual", "/api/mobile/weekly-performance"),
-    NativeMenu("Skill Matrix", "Operator skill directory", "/api/mobile/skill-matrix")
+    NativeMenu("Skill Matrix", "Operator skill directory", "/api/mobile/skill-matrix"),
+    NativeMenu("Admin Monitoring", "Manage live line production", "/api/mobile/monitoring", true),
+    NativeMenu("Admin Finishing", "Edit weekly shipment and WIP", "/api/mobile/weekly-shipment", true),
+    NativeMenu("Skill Matrix Management", "Manage operator and line master", "/api/mobile/skill-matrix", true)
 )
 
 @Composable
@@ -126,6 +132,23 @@ private fun NativeHome(username: String, role: String, token: String, onLogout: 
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val visibleMenuItems = menuItems.filter { !it.adminOnly || role == "admin" }
+    var uploadMessage by remember { mutableStateOf("") }
+    var uploading by remember { mutableStateOf(false) }
+    val documentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            uploading = true
+            uploadMessage = ""
+            scope.launch {
+                val result = IEApi.uploadDailyInput(context, uri, token)
+                uploading = false
+                uploadMessage = if (result.ok) {
+                    "Upload berhasil: ${result.body.optInt("rows")} baris data."
+                } else result.message
+            }
+        }
+    }
 
     fun load(item: NativeMenu) {
         selected = item
@@ -140,7 +163,7 @@ private fun NativeHome(username: String, role: String, token: String, onLogout: 
         }
     }
 
-    LaunchedEffect(Unit) { load(menuItems.first()) }
+    LaunchedEffect(Unit) { load(visibleMenuItems.first()) }
 
     Scaffold(
         topBar = {
@@ -153,13 +176,13 @@ private fun NativeHome(username: String, role: String, token: String, onLogout: 
         },
         bottomBar = {
             NavigationBar {
-                NavigationBarItem(selected.title == "Dashboard", { load(menuItems[0]) },
+                NavigationBarItem(selected.title == "Dashboard", { load(visibleMenuItems[0]) },
                     icon = { Text("⌂") }, label = { Text("Home") })
-                NavigationBarItem(selected.title == "Monitoring", { load(menuItems[1]) },
+                NavigationBarItem(selected.title == "Monitoring", { load(visibleMenuItems[1]) },
                     icon = { Text("◉") }, label = { Text("Monitor") })
-                NavigationBarItem(selected.title == "Daily Input", { load(menuItems[2]) },
+                NavigationBarItem(selected.title == "Daily Input", { load(visibleMenuItems[2]) },
                     icon = { Text("＋") }, label = { Text("Input") })
-                NavigationBarItem(selected.title == "Skill Matrix", { load(menuItems[5]) },
+                NavigationBarItem(selected.title == "Skill Matrix", { load(visibleMenuItems.firstOrNull { it.title == "Skill Matrix" } ?: visibleMenuItems[0]) },
                     icon = { Text("▦") }, label = { Text("People") })
             }
         }
@@ -176,7 +199,7 @@ private fun NativeHome(username: String, role: String, token: String, onLogout: 
             }
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    menuItems.forEach { item ->
+                    visibleMenuItems.forEach { item ->
                         if (item.title != selected.title) {
                             OutlinedButton(onClick = { load(item) }, modifier = Modifier.fillMaxWidth()) {
                                 Text(item.title, modifier = Modifier.weight(1f))
@@ -194,6 +217,23 @@ private fun NativeHome(username: String, role: String, token: String, onLogout: 
                     error.isNotBlank() -> Text(error, color = MaterialTheme.colorScheme.error)
                     payload != null -> DataPanel(payload!!)
                     else -> Text("Pilih menu untuk memuat data.")
+                }
+            }
+            if (selected.title == "Daily Input") {
+                item {
+                    Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text("Upload Daily Performance", color = Navy, fontWeight = FontWeight.Bold)
+                            Text("Pilih file .xlsx dengan sheet INPUT_PLAN dan INPUT_ACTUAL.", color = Color.Gray)
+                            Button(onClick = {
+                                documentPicker.launch(arrayOf("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/octet-stream"))
+                            }, enabled = !uploading, modifier = Modifier.fillMaxWidth()) {
+                                if (uploading) CircularProgressIndicator(Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
+                                else Text("Pilih File Excel")
+                            }
+                            if (uploadMessage.isNotBlank()) Text(uploadMessage, color = if (uploadMessage.startsWith("Upload berhasil")) Color(0xFF15803D) else MaterialTheme.colorScheme.error)
+                        }
+                    }
                 }
             }
             item {
