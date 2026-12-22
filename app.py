@@ -1425,5 +1425,9 @@ def skill_matrix_input():
     return render_template("skill_matrix_input.html", lines=lines)
 
 
+from mobile_api import register_mobile_api
+register_mobile_api(app)
+
+
 if __name__ == "__main__":
     app.run(debug=True)
