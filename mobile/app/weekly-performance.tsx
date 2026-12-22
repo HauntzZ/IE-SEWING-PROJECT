@@ -4,6 +4,7 @@ import { FileBarChart } from "lucide-react-native";
 import { Card, Heading, Page, Pill, SectionTitle } from "../src/components/ui";
 import { supabase } from "../src/lib/supabase";
 import { theme } from "../src/theme";
+import { API_BASE_URL } from "../src/lib/config";
 
 type Report = { kpi?: Record<string, number | string>; trend?: Array<{ tgl: number; plan: number; actual: number | null }>; lines?: Array<{ line: string; actual_mtd: number; plan_mtd: number; ach: number; supervisor?: string }> };
 const fmt = (v: number) => Math.round(v || 0).toLocaleString("id-ID");
@@ -15,7 +16,7 @@ export default function WeeklyPerformanceScreen() {
   useEffect(() => {
     supabase.auth.getSession().then(({ data: auth }) => {
       if (!auth.session?.access_token) throw new Error("Please sign in again.");
-      return fetch("https://ie-d2.vercel.app/api/mobile/weekly-performance", { headers: { Authorization: "Bearer " + auth.session.access_token } });
+      return fetch(API_BASE_URL + "/api/mobile/weekly-performance", { headers: { Authorization: "Bearer " + auth.session.access_token } });
     }).then(async response => {
       const json = await response.json();
       if (!response.ok || !json.ok) throw new Error(json.error || "Weekly Performance unavailable.");
