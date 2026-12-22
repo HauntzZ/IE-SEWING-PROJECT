@@ -5,7 +5,6 @@ import { Activity, ChevronRight, ClipboardList, FileBarChart, LogOut, Settings2,
 import { supabase } from "../../src/lib/supabase";
 import { Card, Heading, Page, Pill } from "../../src/components/ui";
 import { theme } from "../../src/theme";
-import { supabase } from "../../src/lib/supabase";
 
 const items = [
   { title: "Weekly Performance", subtitle: "Production plan, actual, trend and line results", icon: FileBarChart, tag: "REPORT" },
