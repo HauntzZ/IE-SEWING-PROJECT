@@ -9,7 +9,6 @@ import urllib.request
 from zoneinfo import ZoneInfo
 
 from flask import Flask, flash, jsonify, redirect, render_template, request, session, url_for
-from ot_monitoring import register_ot_routes
 import openpyxl
 import pymysql
 from pymysql.cursors import DictCursor
@@ -863,7 +862,6 @@ def login():
         session["user_role"] = profile["role"]
         session["supabase_access_token"] = access_token
         session["supabase_refresh_token"] = auth_user.get("refresh_token", "")
-        session["supabase_expires_at"] = auth_user.get("expires_at")
 
         next_url = next_param if _is_safe_url(next_param) else pending_next_url
         session.pop("next_url", None)
@@ -1425,9 +1423,6 @@ def skill_matrix_input():
         ),
     )
     return render_template("skill_matrix_input.html", lines=lines)
-
-
-register_ot_routes(app)
 
 
 if __name__ == "__main__":
