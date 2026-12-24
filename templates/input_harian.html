@@ -68,38 +68,9 @@
 
     </form>
 
-    <form method="POST" action="{{ url_for('upload_ot_excel') }}" enctype="multipart/form-data" class="production-form" style="margin-top:22px">
-        <div class="form-heading">
-            <div>
-                <h2>Upload Kontrol OT</h2>
-                <p>Upload file kontrol overtime (.xls / .xlsx) untuk memperbarui ringkasan OT Monitoring.</p>
-            </div>
-            <span class="required-note">.xls / .xlsx</span>
-        </div>
-        <div class="form-section">
-            <h3>File OT Bulanan</h3>
-            <label for="ot_excel_file" class="file-dropzone">
-                <input id="ot_excel_file" name="ot_excel_file" type="file" accept=".xls,.xlsx" required>
-                <span class="file-title">Pilih file Kontrol OT</span>
-                <span class="file-hint">Maksimal 20 MB · Sheet Periode salary</span>
-                <span class="file-name" id="otFileName"></span>
-            </label>
-        </div>
-        <div class="form-footer">
-            <span class="required-note">Akses upload: Admin / IE Input</span>
-            <button type="submit" class="submit-btn">Upload OT Monitoring</button>
-        </div>
-    </form>
-
 </div>
 
 <script>
-    const otInput = document.getElementById("ot_excel_file");
-    const otFileName = document.getElementById("otFileName");
-    otInput?.addEventListener("change", () => {
-        otFileName.textContent = otInput.files.length ? `File dipilih: ${otInput.files[0].name}` : "";
-    });
-
     const input = document.getElementById("excel_file");
     const fileName = document.getElementById("fileName");
     const dropzone = document.getElementById("dropzone");
